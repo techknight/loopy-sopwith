@@ -139,6 +139,11 @@ which is the single place to change if that interface is documented later.
 **High score names are fixed.** New high scores are recorded as `YOU`. Entering
 a name needs a keyboard; a pad-driven letter picker would be the nicer answer.
 
+**Cropped minimap.** The minimap at the bottom of the screen is slightly cut
+off at the right side. Future versions may remove support for medals during
+gameplay and move the map further to the left. (Medals will remain visible
+in the high score table.)
+
 ## Notes for anyone extending this
 
 Three things cost real debugging time and are worth knowing about.
