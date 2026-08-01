@@ -50,6 +50,11 @@ INCLUDES = -Iinclude -Iplatform -Isrc
 
 CFLAGS  = $(OPTIMIZE) -g -gdwarf-4
 CFLAGS += -m1 -mrenesas
+# Emit header dependencies alongside each object. Without these, editing a
+# header rebuilds nothing -- changing PACKAGE_VERSION in platform/config.h
+# left a stale title screen baked into swtitle.o, which is exactly the kind
+# of bug that survives all the way to hardware.
+CFLAGS += -MMD -MP
 CFLAGS += -ffreestanding
 CFLAGS += -falign-functions=4 -ffunction-sections -fdata-sections
 CFLAGS += -fomit-frame-pointer -fno-asynchronous-unwind-tables -fno-unwind-tables
@@ -108,3 +113,7 @@ dump:
 
 clean:
 	rm -rf $(OBJDIR) $(ELF) $(ROM) $(ROMSWP)
+
+# Pull in the generated header dependencies. Must come last, and the dash
+# suppresses the "no such file" noise on a clean tree.
+-include $(OBJS:.o=.d)
