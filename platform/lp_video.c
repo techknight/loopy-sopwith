@@ -1,4 +1,13 @@
 //
+// Copyright(C) 2026 Derek Quenneville
+//
+// You can redistribute and/or modify this program under the terms of the
+// GNU General Public License version 2 as published by the Free Software
+// Foundation, or any later version. This program is distributed WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE.
+//
+//
 // Casio Loopy video + input backend for Sopwith.
 //
 // Replaces src/sdl/video.c and src/sdl/controller.c.

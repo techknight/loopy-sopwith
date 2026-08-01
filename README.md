@@ -11,6 +11,7 @@ hardware and under emulation.
 ![Gameplay](docs/gameplay.png)
 
 Version 1.0, based on SDL Sopwith 2.9.0.
+Ported by Derek Quenneville <techknight@techknight.com>.
 
 ## Controls
 
@@ -160,6 +161,8 @@ such spin, in the end-of-level countdown, and it hung the game on level
 completion. Use `Timer_Sleep()`.
 
 ## Credits and licensing
+
+The Casio Loopy port is by Derek Quenneville <techknight@techknight.com>.
 
 Sopwith is by BMB Compuscience and David L. Clark (1984), and has been
 maintained since 2001 by Simon Howard, Jesse Smith and contributors. The SH-1

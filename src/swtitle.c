@@ -113,6 +113,10 @@ struct title_element {
 // are in pixels, with y measured from the bottom of the screen.
 static struct title_element default_elements[] = {
     {TITLE_GROUND, {.ground = {original_ground + 367, 600}}},
+    // Centred on row 0, above the title. 27 characters centred on column 16
+    // spans columns 2-28, clear of the dotted line at column 31.
+    {TITLE_TEXT,
+     {.text = {3, 16, 0, "Ported by Derek Quenneville", TEXT_ALIGN_CENTER}}},
     {TITLE_TEXT, {.text = {2, 16, 2, "Casio Loopy", TEXT_ALIGN_CENTER}}},
     {TITLE_TEXT, {.text = {3, 16, 4, "S O P W I T H", TEXT_ALIGN_CENTER}}},
     {TITLE_TEXT, {.text = {3, 16, 6, MAGIC_VERSION, TEXT_ALIGN_CENTER}}},

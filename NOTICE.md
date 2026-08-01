@@ -4,6 +4,8 @@ Loopy Sopwith is a port of **SDL Sopwith** to the Casio Loopy, built on the
 **loopy-homebrew-template**. It is a derivative work of both, and combines code
 under two licences.
 
+The port itself is by **Derek Quenneville \<techknight@techknight.com\>**.
+
 The work as a whole is distributed under the **GNU General Public License,
 version 2 or later** — see [COPYING.md](COPYING.md). The zlib licence is
 GPL-compatible and permissive, so the combination is fine, but the notices
@@ -15,7 +17,15 @@ below must be preserved.
 | --- | --- | --- |
 | `src/` | [fragglet/sdl-sopwith](https://github.com/fragglet/sdl-sopwith), version 2.9.0 | GPLv2+ |
 | `boot/`, `include/`, `tools/`, `platform/serial.c` | [kasamikona/loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template) | zlib |
-| `platform/` (everything else) | Written for this port | GPLv2+ |
+| `platform/` (everything else) | Written for this port by Derek Quenneville | GPLv2+ |
+
+## The Loopy port
+
+Copyright (C) 2026 Derek Quenneville \<techknight@techknight.com\>
+
+The files under `platform/` (other than `serial.c`) were written for this port
+and are licensed under the GNU General Public License, version 2 or later, to
+match the work they are combined with.
 
 ## Sopwith
 
