@@ -18,6 +18,28 @@
 #include "swmain.h"
 #include "swtext.h"
 
+// Left edge of the map within the status bar.
+//
+// The map is (gm_max_x / WRLD_RSX) + 1 pixels wide, which does not fit at
+// SCR_CENTR on a narrow screen. Vid_PlotPixel() does no bounds checking, so an
+// overhanging map does not clip: it wraps into the next row's left edge, and
+// for the bottom row it writes past the end of the framebuffer entirely.
+// Clamping here right-aligns the map against the screen edge instead.
+//
+// SCR_CENTR itself must stay as it is -- swgrpha.c uses it for the world
+// scroll position, so changing it would move the whole playfield.
+static int MapLeftEdge(void)
+{
+	return imin(SCR_CENTR,
+	            SCR_WDTH - 1 - (currgame->gm_max_x / WRLD_RSX));
+}
+
+// The gauges have always sat just left of the map, so they are positioned
+// relative to it and move with it when it has to shift.
+#define GAUGE_INSET 25
+
+#ifndef CASIO_LOOPY
+
 static void dispribbonrow(int *ribbonid, int ribbons_nr, int y)
 {
 	int i;
@@ -57,6 +79,8 @@ static void dispmedals(OBJECTS *ob)
 	}
 }
 
+#endif /* !CASIO_LOOPY */
+
 static void dispscore(OBJECTS *ob)
 {
 	char buf[10];
@@ -94,7 +118,7 @@ static void dispgge(int x, int cury, int maxy, int clr)
 
 static void dispgauges(OBJECTS *ob)
 {
-	int x = GAUGEX;
+	int x = MapLeftEdge() - GAUGE_INSET;
 	int sep = conf_missiles ? 3 : 5;
 
 	// crashes/lives
@@ -143,7 +167,7 @@ static void dispmapobjects(void)
 		} else {
 			mapy = ob->ob_y - (ob->ob_symbol->h / 2);
 		}
-		x = SCR_CENTR + mapx / WRLD_RSX;
+		x = MapLeftEdge() + mapx / WRLD_RSX;
 		y = mapy / WRLD_RSY;
 
 		if (y < SCR_MNSH - 1) {
@@ -157,7 +181,7 @@ static void dispmap(void)
 	int x, y, dx, maxh, sx;
 
 	dx = 0;
-	sx = SCR_CENTR;
+	sx = MapLeftEdge();
 
 	maxh = 0;
 	y = 0;
@@ -191,7 +215,7 @@ static void dispmap(void)
 	// map border
 	maxh = MAX_Y / WRLD_RSY;
 	for (y = 0; y <= maxh; ++y) {
-		Vid_PlotPixel(SCR_CENTR, y, 11);
+		Vid_PlotPixel(MapLeftEdge(), y, 11);
 		Vid_PlotPixel(sx, y, 11);
 	}
 
@@ -209,7 +233,13 @@ void dispstatusbar(void)
 	dispscore(consoleplayer);
 	dispgauges(consoleplayer);
 
+#ifndef CASIO_LOOPY
+	// Not shown during play on the Loopy: the medals and ribbons sit at
+	// x=50-82, which the gauges need once the map is shifted left to fit
+	// the 256-pixel screen. conf_medals still controls whether they appear
+	// in the high score table.
 	if (conf_medals) {
 		dispmedals(consoleplayer);
 	}
+#endif
 }

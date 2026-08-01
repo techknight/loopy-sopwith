@@ -122,6 +122,12 @@ battery-backed SRAM instead of config files. Blocks are tagged with a magic
 value and a length, so a fresh cart — or a build whose tables changed size —
 reads as empty rather than as garbage.
 
+**Status bar.** The minimap is 160 pixels wide for the built-in level, which
+does not fit beside the gauges on a 256-pixel screen. The map is right-aligned
+against the screen edge and the gauges moved with it, and medals and ribbons
+are not drawn during play — they still appear in the high score table, and the
+Medals setting still controls them there.
+
 **Dropped.** Network play (no transport), custom mission files (no filesystem
 and no command line), missiles and starbursts, and the key-bindings menu. That
 last one is deliberate: it waits for a keypress to assign, and with no keyboard
@@ -138,11 +144,6 @@ which is the single place to change if that interface is documented later.
 
 **High score names are fixed.** New high scores are recorded as `YOU`. Entering
 a name needs a keyboard; a pad-driven letter picker would be the nicer answer.
-
-**Cropped minimap.** The minimap at the bottom of the screen is slightly cut
-off at the right side. Future versions may remove support for medals during
-gameplay and move the map further to the left. (Medals will remain visible
-in the high score table.)
 
 ## Notes for anyone extending this
 
