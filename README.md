@@ -167,7 +167,9 @@ completion. Use `Timer_Sleep()`.
 
 ## Credits and licensing
 
-The Casio Loopy port is by Derek Quenneville <techknight@techknight.com>.
+The Casio Loopy port is by Derek Quenneville <techknight@techknight.com>,
+written with substantial help from [Claude Code](https://claude.com/claude-code).
+The hardware debugging, design decisions and testing on real hardware are mine.
 
 Sopwith is by BMB Compuscience and David L. Clark (1984), and has been
 maintained since 2001 by Simon Howard, Jesse Smith and contributors. The SH-1
