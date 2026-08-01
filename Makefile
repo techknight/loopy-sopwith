@@ -1,0 +1,110 @@
+# Sopwith for the Casio Loopy
+#
+# Produces:
+#   LoopySopwith.bin             - native big-endian (LoopyMSE, Floopy Drive)
+#   LoopySopwith-byteswapped.bin - byteswapped (mask-ROM / some flashers)
+#
+# Layout follows the loopy-homebrew-template: boot/ is the SH-1 startup and
+# vector table, src/ is the unmodified-as-possible Sopwith core, and
+# platform/ is the Loopy backend that replaces the game's SDL layer.
+
+# Cart battery-backed save RAM (used for config + high scores).
+SRAMSIZE  = 8K
+# The game recurses through its object lists; give it room.
+STACKSIZE = 8K
+ROMSIZE   = 4M
+
+# SuperH cross-compiler, from the Wonderful Toolchain. The default is the
+# standard system-wide install location; override WONDERFUL_TOOLCHAIN if you
+# installed it elsewhere, e.g. into your home directory when root was not
+# available:
+#
+#   make WONDERFUL_TOOLCHAIN=$HOME/wonderful
+#
+# Also required: python3 (ROM checksum fixer) and dd (byteswapped image).
+WONDERFUL_TOOLCHAIN ?= /opt/wonderful
+TOOLBIN ?= $(WONDERFUL_TOOLCHAIN)/toolchain/gcc-sh-elf/bin/
+PREFIX  ?= sh-elf-
+CC  = $(TOOLBIN)$(PREFIX)gcc
+OBJ = $(TOOLBIN)$(PREFIX)objcopy
+
+FIXROM = /usr/bin/env python3 ./tools/fixrom.py
+
+OBJDIR = ./obj
+ROM    = ./LoopySopwith.bin
+ROMSWP = ./LoopySopwith-byteswapped.bin
+# Kept alongside the ROMs; carries the DWARF info for debugging.
+ELF    = ./LoopySopwith.elf
+
+LDSCRIPT = ./tools/loopy.ld
+
+SRCS_S = $(wildcard boot/*.s)
+SRCS_C = $(wildcard boot/*.c) $(wildcard platform/*.c) $(wildcard src/*.c)
+
+OBJS = $(patsubst %.s,$(OBJDIR)/%.o,$(SRCS_S)) \
+       $(patsubst %.c,$(OBJDIR)/%.o,$(SRCS_C))
+
+OPTIMIZE = -O2
+
+INCLUDES = -Iinclude -Iplatform -Isrc
+
+CFLAGS  = $(OPTIMIZE) -g -gdwarf-4
+CFLAGS += -m1 -mrenesas
+CFLAGS += -ffreestanding
+CFLAGS += -falign-functions=4 -ffunction-sections -fdata-sections
+CFLAGS += -fomit-frame-pointer -fno-asynchronous-unwind-tables -fno-unwind-tables
+CFLAGS += $(INCLUDES)
+# The game is built for this target only; make that visible to the sources.
+CFLAGS += -DCASIO_LOOPY
+# Boot checkpoint trace via a scratch VDP register; see lp_platform.h.
+TRACE ?= 0
+ifeq ($(TRACE),1)
+CFLAGS += -DLP_TRACE_BOOT
+endif
+
+SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
+SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)
+
+LDFLAGS  = -nostartfiles -Wl,--gc-sections -Wl,--no-warn-rwx-segment
+LDFLAGS += -Wl,--orphan-handling=error -Wl,--print-memory-usage
+LDFLAGS += $(SIZEDEFS) -Wl,-T $(LDSCRIPT)
+
+# picolibc supplies string/memory routines, snprintf and malloc. It must come
+# after the objects; the stdio FILE layer is never referenced (see lp_sys.c).
+LIBS = -lc
+
+# Note: the printf family comes from platform/lp_printf.c, not picolibc --
+# this toolchain's default picolibc printf silently drops %s and field widths.
+# See that file for details. picolibc still supplies string/memory and malloc.
+
+.PHONY: all clean rom dump
+
+all: rom
+
+rom: $(ROM) $(ROMSWP)
+
+$(ELF): $(OBJS)
+	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
+
+$(ROM): $(ELF)
+	$(OBJ) -O binary $< $@
+	$(FIXROM) $@
+
+# Byteswapped variant for tooling that expects 16-bit word-swapped images.
+$(ROMSWP): $(ROM)
+	dd if=$< of=$@ conv=swab status=none
+
+$(OBJDIR)/%.o: %.s
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OBJDIR)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+dump:
+	@echo "size: $$(stat -c%s $(ROM)) bytes"
+	@od -Ax -tx1 $(ROM) | head -2
+
+clean:
+	rm -rf $(OBJDIR) $(ELF) $(ROM) $(ROMSWP)

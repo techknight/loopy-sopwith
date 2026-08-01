@@ -1,0 +1,20 @@
+# Build outputs. The ROMs are published as Release assets rather than
+# committed, so they do not drift out of step with the source.
+obj/
+*.elf
+*.bin
+
+# Cartridge save RAM images. LoopyMSE writes one of these next to whichever
+# ROM it loads; they are per-user state, not project files.
+*.sav
+
+# Never commit the Casio Loopy BIOS or commercial ROM images. Neither is
+# needed to build this project. These patterns are defensive: this tree once
+# sat alongside a ROM collection, and *.bin above already covers most cases.
+*.lsi302
+*.lsi352
+
+# Editor and OS noise
+.vscode/
+.DS_Store
+Thumbs.db

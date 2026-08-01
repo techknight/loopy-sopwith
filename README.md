@@ -1,0 +1,174 @@
+# Loopy Sopwith
+
+A port of [SDL Sopwith](https://github.com/fragglet/sdl-sopwith) to the
+**Casio Loopy**, the 1995 Japanese console built around a 16 MHz SH-1.
+
+Sopwith is a side-scrolling biplane game from 1984, in which you bomb the
+enemy's buildings while fighting off their aircraft. This port runs on real
+hardware and under emulation.
+
+![Title screen](docs/title.png)
+![Gameplay](docs/gameplay.png)
+
+Version 1.0, based on SDL Sopwith 2.9.0.
+
+## Controls
+
+| Action | Button |
+| ---------- | ------ |
+| Accelerate | R |
+| Decelerate | L |
+| Pull up | Left |
+| Pull down | Right |
+| Flip plane | C |
+| Fire gun | A |
+| Drop bomb | B |
+| Fly home | D |
+
+In menus: Up/Down move the cursor, A or Start selects, B goes back.
+
+Up, Down and Start have no function during play. Missiles and starbursts are
+not available in this build, and there is no sound to toggle.
+
+## Running
+
+Download the ROMs from the
+[Releases](../../releases) page, or build them yourself (below).
+
+| File | Format |
+| --- | --- |
+| `LoopySopwith.bin` | Native big-endian. Flash carts, LoopyMSE. |
+| `LoopySopwith-byteswapped.bin` | Byteswapped (16-bit words), for tooling that expects it. |
+
+Both are 108 KB with the cartridge header checksum applied.
+
+On hardware, the recommended flash cart is the
+[Floopy Drive](https://github.com/partlyhuman/loopycart). For emulation, use
+[LoopyMSE](https://github.com/partlyhuman/LoopyMSE):
+
+```
+Rupi.exe LoopySopwith.bin <bios> <sound-bios>
+```
+
+The Casio Loopy BIOS is not included here and is not needed to build.
+
+Settings and high scores are saved to the cartridge's battery-backed SRAM.
+
+## Building
+
+Requires a SuperH cross-compiler, plus `python3` (ROM checksum) and `dd`
+(byteswapped image). The toolchain is Linux-only; on Windows, build in WSL2.
+
+```sh
+./scripts/setup-toolchain.sh    # installs the Wonderful Toolchain into ~/wonderful
+./scripts/build.sh              # finds the toolchain and runs make
+```
+
+Or drive `make` directly:
+
+```sh
+make                                        # toolchain in /opt/wonderful
+make WONDERFUL_TOOLCHAIN=$HOME/wonderful    # installed somewhere else
+```
+
+`make TRACE=1` additionally enables boot checkpoint tracing (see
+`platform/lp_platform.h`), which writes marker values to a scratch VDP
+register that emulators log — useful when there is no working display yet.
+
+`scripts/capture.ps1` launches LoopyMSE, optionally drives it with synthesised
+keypresses, and screenshots the result. Point it at your own LoopyMSE install.
+
+## Layout
+
+```
+boot/       SH-1 startup, vector table, crt0   (from loopy-homebrew-template)
+include/    Loopy hardware headers             (from loopy-homebrew-template)
+tools/      Linker scripts, ROM checksum fixer (from loopy-homebrew-template)
+src/        Sopwith game code, largely unmodified
+platform/   The Loopy backend, replacing Sopwith's SDL layer
+scripts/    Toolchain setup, build wrapper, emulator capture harness
+```
+
+## How the port works
+
+Sopwith's platform layer is small and well isolated: the game renders 4-colour
+(CGA) pixels into an 8-bit software framebuffer and calls a handful of `Vid_*`
+functions. That maps onto the Loopy almost directly, so nearly all the work is
+in `platform/`; `src/` is upstream code with a small number of changes.
+
+**Video.** The game draws into a 256x200 buffer in main RAM, which `Vid_Update`
+blits into the VDP's 8bpp bitmap layer once per field. The layer is configured
+256 pixels wide so the buffer maps 1:1 onto VRAM and the blit is a single
+linear longword copy. Drawing into RAM rather than straight into VRAM matters
+because Sopwith's renderer is XOR-based — it reads back every pixel it touches,
+and read-modify-write over the VDP bus is far slower than against RAM. Only
+palette entries 0-3 are used; the SDL build's palette table was carried over
+and converted to RGB555.
+
+**Screen size.** Sopwith is a 320x200 game and the Loopy displays 256x224.
+`SCR_WDTH` is set to 256 and the 200-line playfield kept as-is (`MAX_Y` and the
+status bar layout both depend on it), centred vertically. The narrower screen
+means 32 text columns instead of 40, so the title screen, menus and the
+beginner's help overlay have Loopy-specific layouts.
+
+**Timing.** Time is derived from the video field counter rather than an SH7021
+ITU channel: the field rate is fixed by the video standard, whereas the exact
+CPU clock is not something to rely on across hardware revisions and emulators.
+Sopwith only needs ~100 ms resolution for its 10 Hz tic.
+
+**Persistence.** Settings and the high score table go into the cartridge's
+battery-backed SRAM instead of config files. Blocks are tagged with a magic
+value and a length, so a fresh cart — or a build whose tables changed size —
+reads as empty rather than as garbage.
+
+**Dropped.** Network play (no transport), custom mission files (no filesystem
+and no command line), missiles and starbursts, and the key-bindings menu. That
+last one is deliberate: it waits for a keypress to assign, and with no keyboard
+there would be no way out of that screen.
+
+## Known gaps
+
+**No sound.** Sopwith's audio model is a PC speaker — it asks for a square wave
+at an arbitrary frequency. The Loopy's documented BIOS entry points
+(`bios_playBgm` / `bios_playSfx`) play back pre-baked track data and do not
+accept a frequency, so driving the chip this way would mean reverse-engineering
+its register interface. The speaker is stubbed out in `platform/lp_sound.c`,
+which is the single place to change if that interface is documented later.
+
+**High score names are fixed.** New high scores are recorded as `YOU`. Entering
+a name needs a keyboard; a pad-driven letter picker would be the nicer answer.
+
+## Notes for anyone extending this
+
+Three things cost real debugging time and are worth knowing about.
+
+**The VDP struct must be `volatile`.** Without it the compiler merges two
+adjacent 16-bit register stores into one 32-bit store, and the VDP decodes
+register writes by access width — a merged write is a different operation
+entirely. This shows up as an emulator assert, or nothing at all on hardware.
+
+**picolibc's default `printf` is a cut-down variant** in this toolchain: it
+ignores field widths and drops `%s`, so every formatted string came out one
+character long, which looked like a rendering bug rather than a libc one.
+`platform/lp_printf.c` supplies the printf family instead; picolibc still
+provides string/memory routines and `malloc`.
+
+**Time only advances when the frame loop runs.** Because the clock is driven by
+the video field counter, any busy-wait that spins on `Timer_GetMS()` without
+calling into the video or timer backend will deadlock. Upstream had exactly one
+such spin, in the end-of-level countdown, and it hung the game on level
+completion. Use `Timer_Sleep()`.
+
+## Credits and licensing
+
+Sopwith is by BMB Compuscience and David L. Clark (1984), and has been
+maintained since 2001 by Simon Howard, Jesse Smith and contributors. The SH-1
+startup code, hardware headers and linker scripts come from Kasami's
+[loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template).
+
+This project as a whole is under the **GNU GPL, version 2 or later**
+([COPYING.md](COPYING.md)). The vendored template files are under the zlib
+licence ([LICENSE-loopy-template.txt](LICENSE-loopy-template.txt)).
+
+See [NOTICE.md](NOTICE.md) for the full provenance breakdown and the list of
+modified files.
