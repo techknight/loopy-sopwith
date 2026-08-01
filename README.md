@@ -39,7 +39,7 @@ Download the ROMs from the
 | File | Format |
 | --- | --- |
 | `LoopySopwith.bin` | Native big-endian. Flash carts, LoopyMSE. |
-| `LoopySopwith-byteswapped.bin` | Byteswapped (16-bit words), for tooling that expects it. |
+| `LoopySopwith-byteswapped.bin` | Byteswapped (16-bit words), for MAME and other tooling that expects that layout. |
 
 Both are 108 KB with the cartridge header checksum applied.
 
