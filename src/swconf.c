@@ -222,14 +222,31 @@ static void ParseConfigLine(const char *config_file, int lineno, char *line)
 
 #define NUM_CONF_OPTIONS ((int) arrlen(confoptions))
 
-void swloadconf(void)
+// Snapshot of the compiled-in defaults, taken before any stored values are
+// applied. Resetting then does not have to restate the initialisers, which
+// live next to the variables themselves in swmain.c and elsewhere.
+static int32_t conf_defaults[NUM_CONF_OPTIONS];
+
+static void GatherConfValues(int32_t *values)
 {
-	int32_t values[NUM_CONF_OPTIONS];
 	int i;
 
-	if (!LP_SaveRead(LP_SAVE_OFF_CONFIG, values, sizeof(values))) {
-		return;
+	for (i = 0; i < NUM_CONF_OPTIONS; ++i) {
+		switch (confoptions[i].type) {
+		case CONF_BOOL:
+			values[i] = *confoptions[i].value.b;
+			break;
+		case CONF_INT:
+		case CONF_KEY:
+			values[i] = *confoptions[i].value.i;
+			break;
+		}
 	}
+}
+
+static void ApplyConfValues(const int32_t *values)
+{
+	int i;
 
 	for (i = 0; i < NUM_CONF_OPTIONS; ++i) {
 		switch (confoptions[i].type) {
@@ -244,24 +261,42 @@ void swloadconf(void)
 	}
 }
 
+void swloadconf(void)
+{
+	int32_t values[NUM_CONF_OPTIONS];
+
+	// Must happen before anything can overwrite the initial values, and
+	// so before the early return below.
+	GatherConfValues(conf_defaults);
+
+	if (!LP_SaveRead(LP_SAVE_OFF_CONFIG, values, sizeof(values))) {
+		return;
+	}
+
+	ApplyConfValues(values);
+}
+
 void swsaveconf(void)
 {
 	int32_t values[NUM_CONF_OPTIONS];
-	int i;
 
-	for (i = 0; i < NUM_CONF_OPTIONS; ++i) {
-		switch (confoptions[i].type) {
-		case CONF_BOOL:
-			values[i] = *confoptions[i].value.b;
-			break;
-		case CONF_INT:
-		case CONF_KEY:
-			values[i] = *confoptions[i].value.i;
-			break;
-		}
-	}
-
+	GatherConfValues(values);
 	LP_SaveWrite(LP_SAVE_OFF_CONFIG, values, sizeof(values));
+}
+
+// Restore every setting to its compiled-in value and persist that, so the
+// reset survives a power cycle rather than being undone by the next load.
+void ResetConfToDefaults(void)
+{
+	ApplyConfValues(conf_defaults);
+
+	// Restoring conf_video_palette only changes the number; the hardware
+	// palette has to be reloaded to match, exactly as ToggleConfigOption
+	// does when the setting is cycled by hand. Without this the menu reads
+	// "CGA 1" while still drawing in the previous palette's colours.
+	Vid_SetVideoPalette(conf_video_palette);
+
+	swsaveconf();
 }
 
 #else

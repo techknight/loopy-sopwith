@@ -22,7 +22,7 @@
 // SOPWITH_BASE_VERSION records which upstream release the src/ tree came from;
 // keep it accurate when rebasing, as it is the port's statement of provenance.
 #define PACKAGE_NAME         "Sopwith"
-#define PACKAGE_VERSION      "1.0"
+#define PACKAGE_VERSION      "1.1"
 #define SOPWITH_BASE_VERSION "2.9.0"
 
 #define PACKAGE_STRING                                                         \

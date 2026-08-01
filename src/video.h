@@ -43,6 +43,11 @@ enum menukey {
 	MENUKEY_BACK,
 	MENUKEY_UP,
 	MENUKEY_DOWN,
+	// Two extra controller buttons, named after the physical buttons
+	// rather than an action: what they do is decided by the menu that
+	// receives them. Backends without such buttons never return these.
+	MENUKEY_C,
+	MENUKEY_D,
 };
 
 // Which keys are currently down or have been pressed since the last call

@@ -22,4 +22,9 @@ extern void SaveHighScoreTable(void);
 extern bool NewHighScore(score_t *s);
 extern void InitHighScores(void);
 
+#ifdef CASIO_LOOPY
+// Restore the built-in high score table and save.
+extern void ResetHighScoreTable(void);
+#endif
+
 #endif /* #ifndef __HISCORE_H__ */

@@ -62,6 +62,12 @@ struct high_score high_scores[MAX_HIGH_SCORES] = {
     {"SDH", {2000}}, // Simon Howard
 };
 
+#ifdef CASIO_LOOPY
+// The built-in table as it stands at startup, kept so it can be restored from
+// the options menu. Populated by InitHighScores().
+static struct high_score default_high_scores[MAX_HIGH_SCORES];
+#endif
+
 static int UnpackMedals(int input, int *medals, int max_medals)
 {
 	int i, result = 0;
@@ -228,6 +234,14 @@ void SaveHighScoreTable(void)
 	LP_SaveWrite(LP_SAVE_OFF_HISCORES, high_scores, sizeof(high_scores));
 }
 
+// Restore the built-in table and persist it, so the reset survives a power
+// cycle rather than being undone by the next load.
+void ResetHighScoreTable(void)
+{
+	memcpy(high_scores, default_high_scores, sizeof(high_scores));
+	SaveHighScoreTable();
+}
+
 #else
 
 void LoadHighScoreTable(void)
@@ -266,6 +280,14 @@ void InitHighScores(void)
 		}
 		s->ribbons_nr = cnt;
 	}
+
+#ifdef CASIO_LOOPY
+	// Keep the freshly built table so it can be restored later. Copying it
+	// here, after the medals are assigned but before anything saved is
+	// loaded, means a reset reproduces exactly the table a fresh cartridge
+	// would show.
+	memcpy(default_high_scores, high_scores, sizeof(high_scores));
+#endif
 
 	// Try to load the high score table file, if one exists.
 	LoadHighScoreTable();

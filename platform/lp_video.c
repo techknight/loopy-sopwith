@@ -367,6 +367,12 @@ enum menukey Vid_ControllerMenuKey(void)
 	if (pressed & GAMEPAD_BTN_DOWN) {
 		return MENUKEY_DOWN;
 	}
+	if (pressed & GAMEPAD_BTN_C) {
+		return MENUKEY_C;
+	}
+	if (pressed & GAMEPAD_BTN_D) {
+		return MENUKEY_D;
+	}
 	return MENUKEY_NONE;
 }
 

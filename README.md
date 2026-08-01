@@ -10,7 +10,7 @@ hardware and under emulation.
 ![Title screen](docs/title.png)
 ![Gameplay](docs/gameplay.png)
 
-Version 1.0, based on SDL Sopwith 2.9.0.
+Version 1.1, based on SDL Sopwith 2.9.0.
 Ported by Derek Quenneville <techknight@techknight.com>.
 
 ## Controls

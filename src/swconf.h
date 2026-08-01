@@ -36,6 +36,11 @@ extern const struct conf_option *ConfOptionByName(const char *name);
 extern void swloadconf(void);
 extern void swsaveconf(void);
 
+#ifdef CASIO_LOOPY
+// Restore all settings to their compiled-in defaults and save.
+extern void ResetConfToDefaults(void);
+#endif
+
 extern const struct menu options_menu;
 
 #endif

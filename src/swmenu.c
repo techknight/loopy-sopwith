@@ -26,6 +26,7 @@
 #include "video.h"
 
 #include "sw.h"
+#include "hiscore.h"
 #include "swconf.h"
 #include "swend.h"
 #include "swmain.h"
@@ -143,12 +144,21 @@ void FullscreenBackground(void *_title)
 
 	swcolor(1);
 
-	swposcur(1, 22);
 #ifdef CASIO_LOOPY
-	// No keyboard; the gamepad's B button is what backs out of a menu
-	// (see Vid_ControllerMenuKey in platform/lp_video.c).
-	swputs("   B - Exit Menu");
+	// No keyboard, so spell out what each gamepad button does here. The
+	// longest line is 29 characters, which fits the 32-column screen at
+	// column 1. Menu entries occupy rows 5 upwards, so rows 20-23 are free.
+	// See Vid_ControllerMenuKey in platform/lp_video.c for the bindings.
+	swposcur(1, 20);
+	swputs("A - Change Selected Option");
+	swposcur(1, 21);
+	swputs("B - Exit Menu");
+	swposcur(1, 22);
+	swputs("C - Reset Settings to Default");
+	swposcur(1, 23);
+	swputs("D - Reset High Score Table");
 #else
+	swposcur(1, 22);
 	swputs("   ESC - Exit Menu");
 #endif
 
@@ -378,6 +388,21 @@ static int MoveCursor(const struct menu *menu, int orig_selected, int direction)
 	return orig_selected;
 }
 
+#ifdef CASIO_LOOPY
+// Confirm a reset on screen. Both resets are invisible from the options menu
+// otherwise -- the high score one changes nothing on this screen at all -- so
+// without this you cannot tell the button press registered. Row 18 sits
+// between the settings list and the button legend.
+static void ShowMenuMessage(const char *msg)
+{
+	swcolor(2);
+	swposcur(1, 18);
+	swputs(msg);
+	Vid_Update();
+	Timer_Sleep(1500);
+}
+#endif
+
 static bool ControllerPress(const struct menu *menu, enum menu_action *result,
                             int *selected)
 {
@@ -405,6 +430,25 @@ static bool ControllerPress(const struct menu *menu, enum menu_action *result,
 	case MENUKEY_DOWN:
 		*selected = MoveCursor(menu, *selected, 1);
 		return true;
+
+#ifdef CASIO_LOOPY
+	// C and D are the two reset actions, and only on the settings menu --
+	// they are destructive, so they must not fire from the title menu
+	// where the legend describing them is not even on screen.
+	case MENUKEY_C:
+		if (menu == &options_menu) {
+			ResetConfToDefaults();
+			ShowMenuMessage("Settings reset to defaults");
+		}
+		return true;
+
+	case MENUKEY_D:
+		if (menu == &options_menu) {
+			ResetHighScoreTable();
+			ShowMenuMessage("High score table reset");
+		}
+		return true;
+#endif
 
 	default:
 		return true;
