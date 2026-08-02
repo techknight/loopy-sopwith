@@ -478,8 +478,18 @@ enum menu_action RunMenu(const struct menu *menu)
 			return result;
 		}
 
+#ifndef CASIO_LOOPY
 		// Wait for a keypress:
 		Timer_Sleep(50);
+#else
+		// No explicit sleep here. DrawMenu() and
+		// Vid_ControllerMenuKey() each wait for vblank, which paces
+		// this loop at 30Hz by itself. Upstream sleeps 50ms to avoid
+		// spinning a CPU core, which is not a concern on a console
+		// where nothing else runs -- and it costs three more fields
+		// per iteration, which is what held the menus to 12fps while
+		// the game itself renders comfortably faster.
+#endif
 	}
 }
 
