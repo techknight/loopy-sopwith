@@ -141,6 +141,7 @@ int controller_bindings[NUM_KEYS] = {
 static volatile uint32_t pad_held;
 static volatile uint32_t pad_menu_edges; // consumed by Vid_ControllerMenuKey
 static volatile uint32_t pad_game_edges; // consumed by PollInput
+static volatile uint32_t pad_game_ignore; // held over from a menu; see below
 static volatile bool pad_ready;
 static int ctrlbreak;
 
@@ -191,7 +192,16 @@ static void PollInput(void)
 	now = pad_held;
 	pressed = pad_game_edges;
 	pad_game_edges = 0;
+	// A button the menu already acted on stops being ignored once it is
+	// physically released.
+	pad_game_ignore &= now;
 	IrqRestore(sr);
+
+	// A is both "select" in a menu and "fire" in the game. Without this,
+	// the press that starts a game arrives at the first tic as a pending
+	// edge and lets off one shot.
+	now &= ~pad_game_ignore;
+	pressed &= ~pad_game_ignore;
 
 	for (i = 1; i < NUM_KEYS; ++i) {
 		int mask = controller_bindings[i];
@@ -409,6 +419,19 @@ enum menukey Vid_ControllerMenuKey(void)
 	PollInput();
 
 	pressed = pad_menu_edges;
+
+	// Drop anything the game has not consumed yet, and ignore whatever is
+	// currently held until it is released. Clearing keysdown[] alone is
+	// not enough now that edges are accumulated separately: the press
+	// would still be sitting in pad_game_edges, waiting to be turned into
+	// a keypress at the first game tic.
+	{
+		uint32_t sr = IrqBlock();
+
+		pad_game_edges = 0;
+		pad_game_ignore = pad_held;
+		IrqRestore(sr);
+	}
 
 	// Menu input must not carry over into the game. A and B select and go
 	// back here, but are also Fire gun and Drop bomb, and the "was
