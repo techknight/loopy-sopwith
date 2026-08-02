@@ -12,19 +12,20 @@
 //
 // Replaces src/sdl/timer.c.
 //
-// We derive time from the video field counter rather than one of the SH7021
-// ITU channels: the field rate is fixed by the video standard, whereas the
-// exact CPU clock (and hence a suitable ITU prescaler) is not something we
-// can rely on across hardware revisions and emulators. Sopwith only needs
-// ~100ms resolution to pace its 10Hz tic, so counting fields is ample.
+// Time comes from a hardware counter (see lp_clock.c). The field counter kept
+// alongside it is a fallback, not the primary source -- see Timer_GetMS().
 //
 
 #include "loopy.h"
 
 #include "timer.h"
 
-// Incremented once per field by whichever code actually waited for vblank
-// (Vid_Update, the menu poll loop, or Timer_Sleep below).
+#include "lp_clock.h"
+
+// Video fields observed by code that actually waited for one. This only
+// advances when something calls bios_vsync(), so it systematically undercounts
+// real time: everything spent drawing a frame passes without being seen. That
+// is exactly why it is no longer the primary clock.
 static volatile uint32_t frame_count;
 
 void Timer_CountFrame(void)
@@ -35,14 +36,29 @@ void Timer_CountFrame(void)
 void Timer_Init(void)
 {
 	frame_count = 0;
+	LP_ClockInit();
 }
 
 int Timer_GetMS(void)
 {
-	// 1000/60 ms per field, kept in integer arithmetic. The SH-1 has no
-	// hardware divide, so prefer the multiply and let the compiler turn
-	// the constant division into a shift-and-multiply sequence.
-	return (int) ((frame_count * 50u) / 3u);
+	// 1000/60 ms per field, in integer arithmetic.
+	uint32_t field_ms = (frame_count * 50u) / 3u;
+	uint32_t hw_ms = LP_ClockMS();
+
+	// Take whichever is further ahead.
+	//
+	// The field clock can only ever lag real time, because it misses
+	// everything that happens between vblank waits. The hardware clock
+	// tracks real time properly, so it normally wins and this is just a
+	// slightly long-winded way of returning it.
+	//
+	// The point of the comparison is what happens if the hardware clock
+	// ever fails to start -- a misconfigured ITU channel, or a handler
+	// that never fires. LP_ClockMS() would then sit near zero, and a
+	// naive implementation would leave the game frozen waiting for a tic
+	// that never comes due. Falling back to the field clock degrades to
+	// the old, merely slow behaviour instead of a dead console.
+	return (int) (hw_ms > field_ms ? hw_ms : field_ms);
 }
 
 // Note: despite the parameter name inherited from the original interface,
@@ -55,8 +71,10 @@ void Timer_Sleep(int usec)
 		return;
 	}
 
-	// Round up to whole fields, and always wait at least one so callers
-	// polling in a loop cannot spin the CPU.
+	// Waiting whole fields is genuinely real-time accurate: each
+	// bios_vsync() really does block for one field. Rounding up means
+	// short sleeps become 16.7ms, which callers tolerate -- the main loop
+	// only uses this to avoid spinning between tics.
 	fields = (usec + 16) / 17;
 	if (fields < 1) {
 		fields = 1;

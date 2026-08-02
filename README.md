@@ -112,10 +112,18 @@ status bar layout both depend on it), centred vertically. The narrower screen
 means 32 text columns instead of 40, so the title screen, menus and the
 beginner's help overlay have Loopy-specific layouts.
 
-**Timing.** Time is derived from the video field counter rather than an SH7021
-ITU channel: the field rate is fixed by the video standard, whereas the exact
-CPU clock is not something to rely on across hardware revisions and emulators.
-Sopwith only needs ~100 ms resolution for its 10 Hz tic.
+**Timing.** Time comes from an SH7021 ITU channel, free-running and cleared on
+compare match every 10 ms, with the handler counting ticks. This started out as
+a simple count of video fields, which was wrong in a way that took a stopwatch
+to catch: such a clock only advances when something waits for vblank, so all
+the time spent drawing a frame is invisible to it. The game paced its 10 Hz tic
+against that clock, so every tic cost 100 ms of waiting *plus* the render time,
+and the game ran about 1.75x slower than intended — while an on-screen frame
+counter, measured against the same clock, insisted everything was fine.
+
+Channel 1 specifically: ITU0 is the BIOS's, for BGM. Channels 2-4 have their
+interrupt priorities in IPRD, which LoopyMSE does not implement, so they cannot
+be set up under emulation.
 
 **Persistence.** Settings and the high score table go into the cartridge's
 battery-backed SRAM instead of config files. Blocks are tagged with a magic
@@ -160,11 +168,15 @@ character long, which looked like a rendering bug rather than a libc one.
 `platform/lp_printf.c` supplies the printf family instead; picolibc still
 provides string/memory routines and `malloc`.
 
-**Time only advances when the frame loop runs.** Because the clock is driven by
-the video field counter, any busy-wait that spins on `Timer_GetMS()` without
-calling into the video or timer backend will deadlock. Upstream had exactly one
-such spin, in the end-of-level countdown, and it hung the game on level
-completion. Use `Timer_Sleep()`.
+**A clock derived from the frame loop lies about time.** The port originally
+counted video fields, so `Timer_GetMS()` only moved when something waited for
+vblank. That caused two bugs a long way apart: a busy-wait spinning on
+`Timer_GetMS()` in the end-of-level countdown deadlocked outright, and the
+game's own pacing ran ~1.75x slow because render time was never counted. Both
+are fixed by the hardware clock, but the general lesson stands — do not measure
+a system with a clock that only ticks when that system is idle. Note that an
+FPS counter divided by such a clock cannot detect the problem: the error
+cancels, and it always reports the expected number.
 
 ## Credits and licensing
 

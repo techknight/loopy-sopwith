@@ -1,5 +1,6 @@
 #include "serial.h"
 #include "loopy/bios.h"
+#include "lp_clock.h"
 
 /*
 All vector functions MUST be declared with __attribute__((interrupt_handler)) to
@@ -72,7 +73,9 @@ void (* const vector_table[])(void) = {
 	doNothing, RESERVED,
 	// ITU0..ITU4 (IMIA, IMIB, OVI, Reserved)
 	bios_isrAutoUpdateBgm, doNothing, doNothing, RESERVED,
-	doNothing, doNothing, doNothing, RESERVED,
+	// ITU1: compare match A drives the millisecond clock in
+	// platform/lp_clock.c. ITU0 above belongs to the BIOS, for BGM.
+	LP_ClockISR, doNothing, doNothing, RESERVED,
 	doNothing, doNothing, doNothing, RESERVED,
 	doNothing, doNothing, doNothing, RESERVED,
 	doNothing, doNothing, doNothing, RESERVED,
