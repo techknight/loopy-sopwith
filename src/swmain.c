@@ -226,6 +226,17 @@ restart:
 			CalculateLag();
 			// DumpCmds();
 			swmove();
+
+			// swmove() can end the game: swrestart() runs from
+			// inside moveplyr() and sets restart_flag. Drawing
+			// after that paints one more frame of a game that has
+			// already been torn down, which shows up as a flash of
+			// the game over screen on the way to the menu. Let the
+			// loop restart instead.
+			if (restart_flag) {
+				continue;
+			}
+
 			swdisp();
 			swcollsn();
 			swsound();

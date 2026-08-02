@@ -419,7 +419,6 @@ static const char name_charset[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
 
 #define NAME_CHARSET_LEN ((int) (sizeof(name_charset) - 1))
 #define NAME_LETTER_A    0
-#define NAME_BLANK       (NAME_CHARSET_LEN - 1)
 
 // Repaint just the three characters.
 //
@@ -458,7 +457,7 @@ static void PickName(char *name)
 	swposcur(2, 21);
 	swputs("A - Next Letter");
 	swposcur(2, 22);
-	swputs("B - Erase");
+	swputs("B - Back");
 
 	while (!done) {
 		int blink = ((Timer_GetMS() / NAME_BLINK_MS) %
@@ -499,16 +498,16 @@ static void PickName(char *name)
 			break;
 
 		case MENUKEY_BACK:
-			// Backspace: step back and blank the slot behind the
-			// cursor. Deliberately not a cancel -- a stray press
-			// should not discard the score.
+			// Step back a slot, leaving the letter alone: pressing
+			// A and then B should put you back on the letter you
+			// just confirmed, ready to change it, not wipe it.
+			//
+			// Deliberately not a cancel -- a stray press should not
+			// discard the score.
 			if (pos > 0) {
 				--pos;
-				slot[pos] = NAME_BLANK;
 			} else {
-				// Nowhere to step back to, so reset to 'A'
-				// rather than blanking: a name should not be
-				// left starting with a space.
+				// Nowhere to step back to, so reset instead.
 				slot[0] = NAME_LETTER_A;
 			}
 			break;
