@@ -8,6 +8,9 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
+// Modified 2026-08 for the Casio Loopy port (loopy-sopwith):
+// declares the reset-settings-to-defaults entry point.
+//
 //
 // Configuration code
 //

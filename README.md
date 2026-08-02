@@ -26,7 +26,11 @@ Ported by Derek Quenneville <techknight@techknight.com>.
 | Drop bomb | B |
 | Fly home | D |
 
-In menus: Up/Down move the cursor, A or Start selects, B goes back.
+In menus: Up/Down move the cursor, A or Start selects, B goes back. The
+settings menu adds C to reset all settings and D to reset the high score table.
+
+Setting a high score opens a name picker: Up/Down change the letter, A moves to
+the next one and saves after the third, B steps back.
 
 Up, Down and Start have no function during play. Missiles and starbursts are
 not available in this build, and there is no sound to toggle.
@@ -149,9 +153,6 @@ at an arbitrary frequency. The Loopy's documented BIOS entry points
 accept a frequency, so driving the chip this way would mean reverse-engineering
 its register interface. The speaker is stubbed out in `platform/lp_sound.c`,
 which is the single place to change if that interface is documented later.
-
-**High score names are fixed.** New high scores are recorded as `YOU`. Entering
-a name needs a keyboard; a pad-driven letter picker would be the nicer answer.
 
 ## Notes for anyone extending this
 

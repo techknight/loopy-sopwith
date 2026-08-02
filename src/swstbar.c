@@ -8,6 +8,10 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
+// Modified 2026-08 for the Casio Loopy port (loopy-sopwith):
+// the map is clamped so it cannot overrun a narrow screen, the gauges move
+// with it, and medals are not drawn during play.
+//
 //
 // Status bar code
 //

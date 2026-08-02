@@ -8,6 +8,10 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
+// Modified 2026-08 for the Casio Loopy port (loopy-sopwith):
+// the main loop stops drawing once swmove() has ended the game, which
+// otherwise painted a stale frame on the way to the menu.
+//
 //
 //        swmain   -      SW mainline
 //

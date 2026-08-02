@@ -37,7 +37,7 @@ Licensed under the GNU General Public License, version 2 or later. The full
 text is in [COPYING.md](COPYING.md).
 
 Files under `src/` that were changed for this port carry a notice to that
-effect in their header, as GPLv2 section 2(a) requires. Nine files are
+effect in their header, as GPLv2 section 2(a) requires. Fourteen files are
 modified; everything else under `src/` is unchanged from upstream 2.9.0.
 
 ## loopy-homebrew-template

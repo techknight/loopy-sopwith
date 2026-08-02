@@ -122,14 +122,6 @@ static void initscore(score_t *score)
 		*score = savescore;
 		have_savescore = false;
 	}
-
-#ifdef LP_TEST_HIGH_SCORE
-	// TEMPORARY, for exercising the high score entry screen. Start every
-	// game above the lowest table entry (2000) so that any game over
-	// reaches the name picker without having to play well. Remove this,
-	// and the TESTSCORE flag in the makefile, once that screen is done.
-	score->score = 5000;
-#endif
 }
 
 static void initflightscore(flight_score_t *score)
