@@ -69,6 +69,13 @@ TRACE ?= 0
 ifeq ($(TRACE),1)
 CFLAGS += -DLP_TRACE_BOOT
 endif
+# TEMPORARY: start every game at 5000 points so a game over always reaches the
+# high score entry screen. Scaffolding for testing that screen -- remove along
+# with the hook in initscore() once it is signed off.
+TESTSCORE ?= 0
+ifeq ($(TESTSCORE),1)
+CFLAGS += -DLP_TEST_HIGH_SCORE
+endif
 
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
 SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)

@@ -397,6 +397,130 @@ static bool IsNewHighScore(const struct high_score *hs)
 	return NewHighScoreIndex(hs) >= 0;
 }
 
+#ifdef CASIO_LOOPY
+
+// Gamepad name entry.
+//
+// The desktop build calls swgets(), which reads characters from a keyboard.
+// There is none here, so the name is picked a letter at a time: Up and Down
+// cycle the character under the cursor, A locks it in and moves on, B steps
+// back and erases.
+
+#define NAME_LEN      3
+#define NAME_ROW      17
+#define NAME_BLINK_MS 400
+
+static const char name_charset[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+
+#define NAME_CHARSET_LEN ((int) (sizeof(name_charset) - 1))
+#define NAME_BLANK       (NAME_CHARSET_LEN - 1)
+
+// Repaint just the three characters.
+//
+// They have to be cleared first: drawchar() only plots the pixels that are on,
+// so a narrower letter drawn over a wider one leaves the difference behind.
+// Only this strip is redrawn rather than the whole screen -- repainting an
+// expensive background every field is what made the menus drop inputs on
+// hardware.
+static void DrawNameField(const int *slot, int pos, bool blink)
+{
+	int i;
+
+	Vid_Box(TABLE_X * 8, SCR_HGHT - 1 - NAME_ROW * 8, NAME_LEN * 8, 7, 0);
+
+	swcolor(3);
+	for (i = 0; i < NAME_LEN; ++i) {
+		swposcur(TABLE_X + i, NAME_ROW);
+		// The slot being edited alternates with an underscore; that is
+		// what marks the cursor.
+		swputc(i == pos && blink ? '_' : name_charset[slot[i]]);
+	}
+}
+
+static void PickName(char *name)
+{
+	int slot[NAME_LEN] = {0, 0, 0};
+	int shown_slot[NAME_LEN] = {-1, -1, -1};
+	int pos = 0, shown_pos = -1, shown_blink = -1;
+	bool done = false;
+	int i;
+
+	swcolor(1);
+	swposcur(2, 20);
+	swputs("Up/Down - Change Letter");
+	swposcur(2, 21);
+	swputs("A - Next Letter");
+	swposcur(2, 22);
+	swputs("B - Erase");
+
+	while (!done) {
+		int blink = (Timer_GetMS() / NAME_BLINK_MS) % 2;
+
+		// Only present a frame when something visibly changed. The
+		// loop still runs every field, because Vid_ControllerMenuKey()
+		// waits for vblank, so input stays responsive either way.
+		if (blink != shown_blink || pos != shown_pos ||
+		    slot[0] != shown_slot[0] || slot[1] != shown_slot[1] ||
+		    slot[2] != shown_slot[2]) {
+			DrawNameField(slot, pos, blink != 0);
+			Vid_Update();
+
+			shown_blink = blink;
+			shown_pos = pos;
+			for (i = 0; i < NAME_LEN; ++i) {
+				shown_slot[i] = slot[i];
+			}
+		}
+
+		switch (Vid_ControllerMenuKey()) {
+		case MENUKEY_UP:
+			slot[pos] = (slot[pos] + 1) % NAME_CHARSET_LEN;
+			break;
+
+		case MENUKEY_DOWN:
+			slot[pos] = (slot[pos] + NAME_CHARSET_LEN - 1) %
+			            NAME_CHARSET_LEN;
+			break;
+
+		case MENUKEY_START:
+			if (pos == NAME_LEN - 1) {
+				done = true;
+			} else {
+				++pos;
+			}
+			break;
+
+		case MENUKEY_BACK:
+			// Backspace: step back and blank the slot behind the
+			// cursor. At the first slot there is nowhere to step
+			// back to, so just blank it. Deliberately not a cancel
+			// -- a stray press should not discard the score.
+			if (pos > 0) {
+				--pos;
+			}
+			slot[pos] = NAME_BLANK;
+			break;
+
+		default:
+			break;
+		}
+	}
+
+	for (i = 0; i < NAME_LEN; ++i) {
+		name[i] = name_charset[slot[i]];
+	}
+	name[NAME_LEN] = '\0';
+
+	// Trailing blanks are not part of the name. An entirely blank name
+	// leaves an empty string, which EnterHighScore() below reads as
+	// declining to record the score.
+	for (i = NAME_LEN - 1; i >= 0 && name[i] == ' '; --i) {
+		name[i] = '\0';
+	}
+}
+
+#endif /* CASIO_LOOPY */
+
 static bool EnterHighScore(struct high_score *hs)
 {
 	char *p;
@@ -419,19 +543,8 @@ static bool EnterHighScore(struct high_score *hs)
 	clrprmpt();
 	swposcur(TABLE_X, 17);
 #ifdef CASIO_LOOPY
-	// There is no keyboard, so a name cannot be typed: swgets() would spin
-	// forever waiting on Vid_GetChar(), which always returns 0 here. Record
-	// the score under a default name instead. A pad-driven letter picker
-	// would be a nicer answer if this screen matters.
-	// hs->name is char[4]: three characters plus the terminator, which is
-	// exactly the size of this literal.
-	memcpy(hs->name, "YOU", sizeof(hs->name));
-	swputs(hs->name);
-	Vid_Update();
-	// Hold the screen so the player can read their score and the name it
-	// is being filed under. Nothing is waiting on input here, so this
-	// pause is the only thing that makes the screen readable at all.
-	Timer_Sleep(3000);
+	// No keyboard, so swgets() would spin forever on Vid_GetChar().
+	PickName(hs->name);
 #else
 	swgets(hs->name, sizeof(hs->name) - 1);
 #endif
