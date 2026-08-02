@@ -25,6 +25,7 @@ extern bool ctlbreak(void);
 extern void getgamemode(void);
 extern void swtitln(void);
 extern void swtitlf(void);
+extern int swtitlpage(void);
 
 void ClearTitleScreen(void);
 void AddTitleText(char *text, int x, int y, int color, enum text_align align);

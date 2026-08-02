@@ -107,7 +107,12 @@ int keybindings[NUM_KEYS];
 // A binding of 0 means the action has no button and can never be triggered.
 // Missiles and starbursts are not offered on the Loopy at all -- see the
 // conf_missiles note in swconf.c, which keeps the underlying feature switched
-// off -- and there is no sound to toggle (see lp_sound.c).
+// off.
+//
+// Start does nothing during play, so it takes the sound toggle. It is also
+// "select" in the menus, but a button the menu acted on is ignored until it
+// is physically released (pad_game_ignore below), so the press that starts a
+// game cannot arrive at the first tic and silence it.
 int controller_bindings[NUM_KEYS] = {
     0,                  // KEY_UNKNOWN
     GAMEPAD_BTN_LEFT,   // KEY_PULLUP
@@ -120,7 +125,7 @@ int controller_bindings[NUM_KEYS] = {
     0,                  // KEY_STARBURST (unmapped)
     GAMEPAD_BTN_RTRIG,  // KEY_ACCEL
     GAMEPAD_BTN_LTRIG,  // KEY_DECEL
-    0,                  // KEY_SOUND (unmapped)
+    GAMEPAD_BTN_START,  // KEY_SOUND
 };
 
 // The pad is sampled from the timer interrupt (LP_PadSample below), not from
@@ -162,7 +167,8 @@ static inline void IrqRestore(uint32_t sr)
 	__asm__ __volatile__("ldc %0,sr" : : "r"(sr));
 }
 
-// Called from the timer interrupt every 10ms. See lp_clock.c.
+// Called from the timer interrupt every 10ms -- on every fifth 2ms tick. See
+// lp_clock.c.
 void LP_PadSample(void)
 {
 	uint32_t now, edges;
@@ -209,6 +215,19 @@ static void PollInput(void)
 		if (mask == 0) {
 			continue;
 		}
+
+		// The sound toggle acts on the press and not on the button
+		// being down. Vid_GetGameKeys() clears it after acting, but
+		// this runs again before the next tic, so reporting the level
+		// would set it straight back and flip the sound ten times a
+		// second for as long as the button was held.
+		if (i == KEY_SOUND) {
+			if (pressed & mask) {
+				keysdown[i] |= KEYDOWN_GAMEPAD;
+			}
+			continue;
+		}
+
 		if (now & mask) {
 			keysdown[i] |= KEYDOWN_GAMEPAD;
 		} else {

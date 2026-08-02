@@ -74,13 +74,17 @@ void (* const vector_table[])(void) = {
 	// ITU0..ITU4 (IMIA, IMIB, OVI, Reserved)
 	bios_isrAutoUpdateBgm, doNothing, doNothing, RESERVED,
 	// ITU1: compare match A drives the millisecond clock in
-	// platform/lp_clock.c. ITU0 above belongs to the BIOS, for BGM.
+	// platform/lp_clock.c, and with it the MIDI transmitter in
+	// platform/lp_sound.c. ITU0 above belongs to the BIOS, for BGM.
 	LP_ClockISR, doNothing, doNothing, RESERVED,
 	doNothing, doNothing, doNothing, RESERVED,
 	doNothing, doNothing, doNothing, RESERVED,
 	doNothing, doNothing, doNothing, RESERVED,
 	// SCI0..SCI1 (ERI, RxI, TxI, TEI)
 	serial_isrERI0, serial_isrRxI0, doNothing, doNothing,
+	// SCI1 is the synth's MIDI input (platform/lp_sound.c). It is
+	// transmit-only and paced off the ITU1 tick rather than off TxI, so
+	// its vectors stay unused and its interrupt priority stays zero.
 	doNothing, doNothing, doNothing, doNothing,
 	// PRT PEI
 	doNothing,

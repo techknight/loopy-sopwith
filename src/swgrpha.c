@@ -88,6 +88,11 @@ static void PrintHelp(void)
 	    {"Pull Up", KEY_PULLUP},   {"Pull Down", KEY_PULLDOWN},
 	    {"Flip Plane", KEY_FLIP},  {"Fire Gun", KEY_FIRE},
 	    {"Drop Bomb", KEY_BOMB},   {"Fly Home", KEY_HOME},
+#ifdef CASIO_LOOPY
+	    // Loopy only: on the desktop this list is the beginner's help and
+	    // deliberately covers flying rather than every binding.
+	    {"Sound", KEY_SOUND},
+#endif
 	};
 
 	// We usually only show the help text in novice mode. However, in

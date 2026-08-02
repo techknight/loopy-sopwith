@@ -10,7 +10,7 @@ hardware and under emulation.
 ![Title screen](docs/title.png)
 ![Gameplay](docs/gameplay.png)
 
-Version 1.1, based on SDL Sopwith 2.9.0.
+Version 1.2, based on SDL Sopwith 2.9.0.
 Ported by Derek Quenneville <techknight@techknight.com>.
 
 ## Controls
@@ -25,6 +25,7 @@ Ported by Derek Quenneville <techknight@techknight.com>.
 | Fire gun | A |
 | Drop bomb | B |
 | Fly home | D |
+| Sound on/off | Start |
 
 In menus: Up/Down move the cursor, A or Start selects, B goes back. The
 settings menu adds C to reset all settings and D to reset the high score table.
@@ -32,8 +33,26 @@ settings menu adds C to reset all settings and D to reset the high score table.
 Setting a high score opens a name picker: Up/Down change the letter, A moves to
 the next one and saves after the third, B steps back.
 
-Up, Down and Start have no function during play. Missiles and starbursts are
-not available in this build, and there is no sound to toggle.
+Start toggles the sound during play, as the original's `S` key did — there is
+no setting for it, and it takes effect immediately. Up and Down have no
+function during play, and missiles and starbursts are not available in this
+build.
+
+## Sound
+
+Sound is new in 1.2 and should be treated as a first attempt. It works, and it
+covers everything the original made a noise about — the engine, gunfire, the
+bomb whistle, a falling plane, hits, explosions and the "Wild Blue Yonder"
+title tune — but the voices were chosen by ear against a synth whose instrument
+list is undocumented, and there is plenty of room to do better.
+
+**It sounds considerably better on real hardware than under LoopyMSE.** The
+emulator's synthesiser is a reverse-engineering of the real chip rather than a
+copy of it, so timbres, envelopes and the balance between voices all differ,
+and the emulator is harsher. Judge it on hardware; if you only have the
+emulator, expect it to be rougher than the console is.
+
+If you would rather not have it, press **Start** during play.
 
 ## Running
 
@@ -117,7 +136,7 @@ means 32 text columns instead of 40, so the title screen, menus and the
 beginner's help overlay have Loopy-specific layouts.
 
 **Timing.** Time comes from an SH7021 ITU channel, free-running and cleared on
-compare match every 10 ms, with the handler counting ticks. This started out as
+compare match every 2 ms, with the handler counting ticks. This started out as
 a simple count of video fields, which was wrong in a way that took a stopwatch
 to catch: such a clock only advances when something waits for vblank, so all
 the time spent drawing a frame is invisible to it. The game paced its 10 Hz tic
@@ -127,7 +146,68 @@ counter, measured against the same clock, insisted everything was fine.
 
 Channel 1 specifically: ITU0 is the BIOS's, for BGM. Channels 2-4 have their
 interrupt priorities in IPRD, which LoopyMSE does not implement, so they cannot
-be set up under emulation.
+be set up under emulation. The 2 ms period is the sound backend's requirement,
+not the clock's — see below; the gamepad is still sampled at the 100 Hz it was
+tuned for, on every fifth tick.
+
+**Sound.** New in 1.2, and a first attempt — the mapping below is sound
+engineering, but the *choice* of instruments is guesswork against an
+undocumented voice list, and anyone with a better ear will improve on it. The
+notes here are meant to make that easy.
+
+Sopwith's audio model is a PC speaker: it asks for a square wave at an
+arbitrary frequency. The Loopy's is a NEC uPD937 wavetable synth that only
+speaks MIDI, over the SH-1's second serial port at 31250 baud — the BIOS
+handshake wakes it up, and after that the port is ours. `platform/lp_sound.c`
+converts each requested frequency into a MIDI note, with a table of the 61
+notes the chip plays at true pitch rather than a division the SH-1 cannot do
+cheaply.
+
+The interesting half is below 65 Hz. The synth *folds* notes that low back up
+by octaves instead of clamping them, so Sopwith's 19–42 Hz engine and hit
+sounds cannot be played as notes at all — asked for a rumble, the chip returns
+a tune. They are reproduced as a retriggered percussive pulse train at the same
+rate instead, which is what a 20 Hz square wave on a PC speaker really is, and
+where the engine's putt-putt comes from in the first place. That is also why
+the ITU tick is 2 ms: at 10 ms, three of the plane's speeds quantise to the
+same pulse rate and the throttle stops being audible. The tick doubles as the
+MIDI byte clock, which lets the interrupt handler write one byte per tick and
+never wait on TDRE — a wait that cannot work under emulation anyway.
+
+Three of the chip's four channels are used, and they are not interchangeable.
+Channel 0 is the only one that bypasses the volume sliders, so it carries the
+music; channel 3 is the only one with a slider to itself, so it carries the
+engine and can be turned down without taking everything else with it; gunfire
+gets channel 1 of its own, because the frequency alone cannot identify it —
+a falling plane passes through the machine gun's exactly once on its way down
+— so `swsound.c` labels each request as it is made.
+
+Volume is the chip's weakest point: no per-note velocity, no volume
+controller, and two shared sliders whose quietest setting is about 63%. The
+engine level is therefore built out of what does work. Its one reliable
+ingredient is a gate — each strike can be released after a few ticks instead
+of ringing until the next one, cutting into the volume envelope before it has
+finished rising, which at 20 Hz saves 50 ms of decay per hit. Each level also
+carries a note-on velocity and a volume controller; the emulator's synth
+ignores both, but the real chip may not, and they cost four bytes to try.
+
+The instrument list is undocumented and not General MIDI, and the emulator's
+copy of it is a reverse-engineering, so the three voices and the level were
+chosen by ear on hardware — which is also why the result sounds noticeably
+better there than under LoopyMSE. The shortlists they were chosen from are
+still in `platform/lp_sound.c` so the comparison can be redone without hunting
+for the numbers again:
+`make SNDDEFS='-DLPSND_TONE_VOICE=1 -DLPSND_ENGINE_LEVEL=3'`.
+
+The title music is pumped from inside the screen redraw as well as from the
+menu loop. A title-screen redraw is upwards of 100 ms on hardware — some
+16,000 single-pixel calls out of uncached cart ROM — which is nearly two sound
+ticks, and without those extra pumps the anthem holds a note for twice its
+length and then rushes the backlog, heard as a note played too long followed by
+a missing one. For the same reason the menu redraws only when its background
+actually changes rather than on a 250 ms timer, which was firing about thirty
+redraws for every one that painted anything different. Neither shows up under
+emulation, which does not model the ROM fetch penalty.
 
 **Persistence.** Settings and the high score table go into the cartridge's
 battery-backed SRAM instead of config files. Blocks are tagged with a magic
@@ -144,15 +224,6 @@ Medals setting still controls them there.
 and no command line), missiles and starbursts, and the key-bindings menu. That
 last one is deliberate: it waits for a keypress to assign, and with no keyboard
 there would be no way out of that screen.
-
-## Known gaps
-
-**No sound.** Sopwith's audio model is a PC speaker — it asks for a square wave
-at an arbitrary frequency. The Loopy's documented BIOS entry points
-(`bios_playBgm` / `bios_playSfx`) play back pre-baked track data and do not
-accept a frequency, so driving the chip this way would mean reverse-engineering
-its register interface. The speaker is stubbed out in `platform/lp_sound.c`,
-which is the single place to change if that interface is documented later.
 
 ## Notes for anyone extending this
 

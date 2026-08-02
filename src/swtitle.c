@@ -314,6 +314,11 @@ static void DrawTitleScreenElements(void)
 	int i, xoff;
 
 	for (i = 0; i < title_elements_len; ++i) {
+#ifdef CASIO_LOOPY
+		// Text and artwork are the other slow part of a redraw; see
+		// the note in DrawMenu() in swmenu.c.
+		swsndupdate();
+#endif
 		el = &title_elements[i];
 		switch (el->type) {
 		case TITLE_SYMBOL:
@@ -360,6 +365,18 @@ void swtitln(void)
 	} else {
 		DrawHighScoreTable();
 	}
+
+#ifdef CASIO_LOOPY
+	swsndupdate();
+#endif
+}
+
+// Which of the two pages swtitln() will draw. The menu loop uses this to know
+// when its background has actually changed, rather than redrawing on a timer
+// against an alternation it could not otherwise observe.
+int swtitlpage(void)
+{
+	return ((Timer_GetMS() - title_screen_start) / HIGH_SCORE_PERIOD) & 1;
 }
 
 void swtitlf(void)
@@ -382,10 +399,20 @@ void clrprmpt(void)
 {
 	int x, y;
 
-	for (y = 0; y <= 43; ++y)
+	for (y = 0; y <= 43; ++y) {
+#ifdef CASIO_LOOPY
+		// This loop alone is two thirds of a title screen redraw --
+		// 11,264 single-pixel calls -- and on real hardware that is
+		// long enough to stall the title music audibly. Pump it every
+		// few rows; see the note in DrawMenu() in swmenu.c.
+		if ((y & 7) == 0) {
+			swsndupdate();
+		}
+#endif
 		for (x = 0; x < SCR_WDTH; ++x) {
 			Vid_PlotPixel(x, y, 0);
 		}
+	}
 
 	swposcur(0, 20);
 }

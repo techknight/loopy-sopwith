@@ -26,6 +26,11 @@ void LP_DebugPrint(const char *s);
 // still seen while the main loop is busy drawing; see lp_video.c.
 void LP_PadSample(void);
 
+// Drive the MIDI transmitter. Called from the timer interrupt every 2ms,
+// which is both the time base for the engine pulse train and the byte clock
+// for SCI1; see lp_sound.c.
+void LP_SoundTick(void);
+
 // Boot-time checkpoint trace.
 //
 // The serial port is not a reliable early-boot channel (nothing may be

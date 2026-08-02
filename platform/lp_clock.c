@@ -36,7 +36,7 @@
 // wraps every 32.768ms, and a single frame takes longer than that to draw, so
 // a polling loop would sail straight past wraps and lose time -- reintroducing
 // the original bug in a subtler form. The counter is instead cleared on
-// compare match every 10ms, and the handler counts those.
+// compare match, and the handler counts those.
 //
 
 #include "loopy.h"
@@ -45,11 +45,38 @@
 #include "lp_platform.h"
 
 // Counter input is F_CPU/8, and the counter is cleared every TICK_COUNTS,
-// giving an interrupt every 10ms. 100 interrupts a second is a negligible
-// load (roughly 0.06% of the CPU) while keeping the resolution useful.
+// giving an interrupt every TICK_MS.
+//
+// The tick was 10ms until sound was added; two things about the sound backend
+// forced it down to 2ms.
+//
+// Sopwith's engine and hit sounds are 19-42Hz square waves. The synth cannot
+// play those as notes -- it folds anything below 65Hz up by octaves -- so they
+// are reproduced as a retriggered pulse train instead, and the tick is what
+// times the retriggers. At 10ms the rates for plane speeds 5, 6 and 7 all
+// quantise to the same value and the engine stops responding to the throttle;
+// at 2ms every speed is distinct to within 3%. See lp_sound.c.
+//
+// The tick is also the MIDI transmit clock. At 2ms it is comfortably longer
+// than the 320us it takes SCI1 to shift a byte out, so the handler can emit
+// one byte per tick without ever waiting on TDRE -- which matters because a
+// TDRE poll cannot work under emulation (LoopyMSE's SCI reads return 0) and
+// has no business inside an interrupt handler anyway.
+//
+// 500 interrupts a second is around 0.3% of the CPU. The gamepad is
+// deliberately left at the 100Hz it was validated at -- see PAD_DIV.
 #define CLOCK_HZ     (F_CPU / 8)
-#define TICK_MS      10
+#define TICK_MS      2
 #define TICK_COUNTS  (CLOCK_HZ / (1000 / TICK_MS))
+
+#if TICK_COUNTS > 65535
+#error "TICK_COUNTS does not fit in GRA1"
+#endif
+
+// Sample the pad on every fifth tick. 10 divides by 2 exactly, so this is the
+// same 100Hz the title screen input fix in lp_video.c was tested against, and
+// it keeps a VDP register read out of the fast path.
+#define PAD_DIV      5
 
 #define ITU1_START   0x02 // TSTR bit 1
 
@@ -58,21 +85,32 @@
 #define TIER_IMIEA       0x01
 #define TSR_IMFA         0x01
 
-static volatile uint32_t clock_ticks; // 10ms units since init
+static volatile uint32_t clock_ticks; // TICK_MS units since init
 
 __attribute__((interrupt_handler))
 void LP_ClockISR(void)
 {
+	static uint8_t pad_div;
+
 	// The flag must be read as 1 before it can be written back as 0.
 	(void) ITU_TSR1;
 	ITU_TSR1 = (uint8_t) ~TSR_IMFA;
 
 	++clock_ticks;
 
-	// Sample the gamepad here too. This is the only place that keeps
-	// running while the main loop is busy redrawing, which is what stops
-	// presses being missed during a slow redraw -- see lp_video.c.
-	LP_PadSample();
+	// Feed the MIDI transmitter. Deliberately O(1) with no polling: this
+	// handler runs 500 times a second and must never approach TICK_MS.
+	// See lp_sound.c.
+	LP_SoundTick();
+
+	// Sample the gamepad here too, every fifth tick. This is the only
+	// place that keeps running while the main loop is busy redrawing,
+	// which is what stops presses being missed during a slow redraw --
+	// see lp_video.c.
+	if (++pad_div >= PAD_DIV) {
+		pad_div = 0;
+		LP_PadSample();
+	}
 }
 
 void LP_ClockInit(void)
@@ -107,7 +145,7 @@ uint32_t LP_ClockMS(void)
 {
 	// Resolution is TICK_MS, not 1ms. That is deliberate: reading TCNT for
 	// the sub-tick remainder would be more precise, but the game paces
-	// itself in 100ms steps, so 10ms is already an order of magnitude
+	// itself in 100ms steps, so 2ms is already two orders of magnitude
 	// finer than anything that reads this. A single volatile read also
 	// avoids having to guard against the handler firing mid-read.
 	return clock_ticks * TICK_MS;

@@ -43,13 +43,6 @@
 #define CONFIG_SETTING_COLUMN 28
 #endif
 
-#ifdef CASIO_LOOPY
-// How often RunMenu() redraws when nothing has changed. Only needed so the
-// title screen's alternation to the high score table still happens; see the
-// comment in RunMenu().
-#define MENU_REFRESH_MS 250
-#endif
-
 static const char menukeys[] = "1234567890ABCDEFGHIJKL";
 
 static void ChangeKeyBinding(const struct menuitem *item)
@@ -214,9 +207,30 @@ static void DrawMenu(const struct menu *menu, int selected)
 	Vid_ClearBuf();
 	swposcur(0, 0);
 
+#ifdef CASIO_LOOPY
+	// Keep the tune moving while we draw.
+	//
+	// A title screen redraw costs upwards of 100ms on real hardware --
+	// some 16,000 single-pixel calls out of uncached cart ROM, plus two
+	// waits for vblank. That is nearly two sound ticks, so without these
+	// the anthem holds a note for twice its length and then rattles
+	// through the backlog one note per frame afterwards, which is heard as
+	// a note played too long followed by a missing one. The emulator does
+	// not model the ROM fetch penalty, so it never shows up there.
+	//
+	// swsndupdate() advances at most one tick per call and is paced off
+	// the hardware clock, so calling it often is free and cannot run the
+	// tune fast; see swsound.c.
+	swsndupdate();
+#endif
+
 	if (menu->draw_background != NULL) {
 		menu->draw_background(menu->draw_background_data);
 	}
+
+#ifdef CASIO_LOOPY
+	swsndupdate();
+#endif
 
 	swcolor(3);
 
@@ -310,6 +324,10 @@ static void DrawMenu(const struct menu *menu, int selected)
 
 	buttons[num_buttons] = '\0';
 	Vid_ShowTouchKeys(buttons);
+
+#ifdef CASIO_LOOPY
+	swsndupdate();
+#endif
 
 	Vid_Update();
 }
@@ -478,7 +496,7 @@ enum menu_action RunMenu(const struct menu *menu)
 	bool acted = false;
 #ifdef CASIO_LOOPY
 	bool needs_redraw = true;
-	int last_redraw;
+	int last_page, page;
 #endif
 
 	// Clear out any controller presses from before the menu opened. Each
@@ -488,13 +506,18 @@ enum menu_action RunMenu(const struct menu *menu)
 	}
 
 #ifdef CASIO_LOOPY
-	last_redraw = Timer_GetMS();
+	last_page = swtitlpage();
 #endif
 
 	for (;;) {
 		int was_selected = selected;
 
 #ifdef CASIO_LOOPY
+		// Keep the title music moving. Every other pump point in the
+		// game sits in a loop this menu replaces, so without this the
+		// tune starts on its first note and stays there.
+		swsndupdate();
+
 		// Redraw only when the screen actually changes.
 		//
 		// Redrawing the whole background costs far more than a field,
@@ -506,16 +529,17 @@ enum menu_action RunMenu(const struct menu *menu)
 		// Vid_ControllerMenuKey(), so the pad is sampled every field
 		// and a press is acted on within one.
 		//
-		// The periodic refresh exists for the title screen, which
-		// alternates to the high score table on a timer inside
-		// swtitln() that this code cannot observe. It sits far below
-		// that alternation period while still removing the great
-		// majority of redraws.
-		if (needs_redraw ||
-		    Timer_GetMS() - last_redraw >= MENU_REFRESH_MS) {
+		// The only thing that changes on its own is the title screen
+		// alternating to the high score table, so ask swtitle.c which
+		// page it would draw and redraw when the answer changes. This
+		// replaces a 250ms timer that was firing roughly thirty
+		// redraws for every one that painted anything different --
+		// each of them a hundred millisecond stall on real hardware.
+		page = swtitlpage();
+		if (needs_redraw || page != last_page) {
 			DrawMenu(menu, selected);
 			needs_redraw = false;
-			last_redraw = Timer_GetMS();
+			last_page = page;
 		}
 #else
 		DrawMenu(menu, selected);

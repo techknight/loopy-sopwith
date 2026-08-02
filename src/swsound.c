@@ -21,6 +21,16 @@
 #include "swmain.h"
 #include "swsound.h"
 
+#ifdef CASIO_LOOPY
+#include "lp_sound.h"
+#else
+// The Loopy backend gives gunfire its own instrument, so it needs to be told
+// which sound a frequency belongs to; nothing else does.
+#define SND_CLASS_TONE 0
+#define SND_CLASS_SHOT 1
+#define Speaker_SetClass(c) ((void) (c))
+#endif
+
 #define SNDSIZE 100
 
 // These tables define the C major scale; this is the most common scale used in
@@ -206,19 +216,33 @@ void soundoff(void)
 	}
 }
 
-static void tone(unsigned int freq)
+// The class says which of the game's sounds this frequency belongs to. It has
+// to be carried alongside, because the number cannot be told apart after the
+// fact: the machine gun's 0x1000 is a count a falling plane passes through
+// exactly once on its way down, and the buzz half of the gun's warble shares
+// its 0xF000 with the engine at idle.
+static void tonecls(unsigned int freq, int cls)
 {
+	static int lastcls = SND_CLASS_TONE;
+
 	if (!soundflg) {
 		return;
 	}
 
-	if (lastfreq == freq) {
+	if (lastfreq == freq && lastcls == cls) {
 		return;
 	}
 
+	Speaker_SetClass(cls);
 	Speaker_Output(freq);
 
 	lastfreq = freq;
+	lastcls = cls;
+}
+
+static void tone(unsigned int freq)
+{
+	tonecls(freq, SND_CLASS_TONE);
 }
 
 // music note generation
@@ -351,10 +375,10 @@ static void adjshot(void)
 	static unsigned int savefreq;
 
 	if (lastfreq == 0xF000) {
-		tone(savefreq);
+		tonecls(savefreq, SND_CLASS_SHOT);
 	} else {
 		savefreq = lastfreq;
-		tone(0xF000);
+		tonecls(0xF000, SND_CLASS_SHOT);
 	}
 }
 
@@ -487,7 +511,7 @@ void swsound(void)
 		break;
 
 	case S_SHOT:
-		tone(0x1000);
+		tonecls(0x1000, SND_CLASS_SHOT);
 		toneadj = adjshot;
 		lastobj = NULL;
 		break;
@@ -552,6 +576,16 @@ void initsound(OBJECTS *ob, int type)
 	}
 }
 
+// One sound tick, in milliseconds: the 18.2Hz rate of the PC's timer
+// interrupt, which is what drove the original.
+#define SNDTICK_MS 55
+
+// The most time this will try to make up. Past that the missed ticks are
+// dropped rather than played, so a long stall -- startup, a level load, a
+// menu that deliberately stopped pumping -- cannot leave the tune racing for
+// seconds afterwards.
+#define SND_MAX_DEBT (4 * SNDTICK_MS)
+
 static int lastclock = 0;
 
 void swsndupdate(void)
@@ -562,8 +596,23 @@ void swsndupdate(void)
 		lastclock = thisclock;
 	}
 
-	if (thisclock > lastclock + 1000 / 18.2) {
-		lastclock += 1000 / 18.2;
+	if (thisclock - lastclock > SND_MAX_DEBT) {
+		lastclock = thisclock - SND_MAX_DEBT;
+	}
+
+	// One tick per call, deliberately, with the remainder carried in
+	// lastclock and paid off over the calls that follow.
+	//
+	// Running the whole backlog here instead looks tidier and is wrong:
+	// every tick can start a new note, the notes would all be issued
+	// within microseconds of each other, and a backend that plays one
+	// sound at a time keeps only the last of them. On a target where a
+	// frame can outlast a tick that shows up as the tune dropping notes.
+	// Paying the debt off across calls keeps the tempo honest -- this is
+	// pumped far more often than 18.2Hz -- and gives every note its own
+	// moment.
+	if (thisclock - lastclock >= SNDTICK_MS) {
+		lastclock += SNDTICK_MS;
 		soundadj();
 	}
 }

@@ -69,6 +69,16 @@ TRACE ?= 0
 ifeq ($(TRACE),1)
 CFLAGS += -DLP_TRACE_BOOT
 endif
+# Synth voice overrides for platform/lp_sound.c. The uPD937's instrument list
+# is undocumented, so the defaults are guesses; the shortlists offered in the
+# options menu can be replaced from here without editing the source, e.g.
+#
+#   make SNDDEFS='-DLPSND_TONE_VOICE=1 -DLPSND_PULSE_VOICE=3'
+#
+# Same caveat as TRACE: make compares timestamps and not CFLAGS, so touch
+# platform/lp_sound.c (or run `make clean`) when you change this.
+SNDDEFS ?=
+CFLAGS  += $(SNDDEFS)
 
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
 SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)
