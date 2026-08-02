@@ -406,13 +406,19 @@ static bool IsNewHighScore(const struct high_score *hs)
 // cycle the character under the cursor, A locks it in and moves on, B steps
 // back and erases.
 
-#define NAME_LEN      3
-#define NAME_ROW      17
-#define NAME_BLINK_MS 400
+#define NAME_LEN 3
+#define NAME_ROW 17
+
+// The cursor blinks on a three-part cycle rather than an even one: the letter
+// is shown for two parts and the underscore for one, so the character stays
+// readable and the cursor is a flicker over it rather than half its life.
+#define NAME_BLINK_MS    400
+#define NAME_BLINK_PARTS 3
 
 static const char name_charset[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
 
 #define NAME_CHARSET_LEN ((int) (sizeof(name_charset) - 1))
+#define NAME_LETTER_A    0
 #define NAME_BLANK       (NAME_CHARSET_LEN - 1)
 
 // Repaint just the three characters.
@@ -439,7 +445,8 @@ static void DrawNameField(const int *slot, int pos, bool blink)
 
 static void PickName(char *name)
 {
-	int slot[NAME_LEN] = {0, 0, 0};
+	// Every slot starts on 'A'; charset index 0.
+	int slot[NAME_LEN] = {NAME_LETTER_A, NAME_LETTER_A, NAME_LETTER_A};
 	int shown_slot[NAME_LEN] = {-1, -1, -1};
 	int pos = 0, shown_pos = -1, shown_blink = -1;
 	bool done = false;
@@ -454,7 +461,8 @@ static void PickName(char *name)
 	swputs("B - Erase");
 
 	while (!done) {
-		int blink = (Timer_GetMS() / NAME_BLINK_MS) % 2;
+		int blink = ((Timer_GetMS() / NAME_BLINK_MS) %
+		             NAME_BLINK_PARTS) == NAME_BLINK_PARTS - 1;
 
 		// Only present a frame when something visibly changed. The
 		// loop still runs every field, because Vid_ControllerMenuKey()
@@ -492,13 +500,17 @@ static void PickName(char *name)
 
 		case MENUKEY_BACK:
 			// Backspace: step back and blank the slot behind the
-			// cursor. At the first slot there is nowhere to step
-			// back to, so just blank it. Deliberately not a cancel
-			// -- a stray press should not discard the score.
+			// cursor. Deliberately not a cancel -- a stray press
+			// should not discard the score.
 			if (pos > 0) {
 				--pos;
+				slot[pos] = NAME_BLANK;
+			} else {
+				// Nowhere to step back to, so reset to 'A'
+				// rather than blanking: a name should not be
+				// left starting with a space.
+				slot[0] = NAME_LETTER_A;
 			}
-			slot[pos] = NAME_BLANK;
 			break;
 
 		default:
@@ -517,6 +529,31 @@ static void PickName(char *name)
 	for (i = NAME_LEN - 1; i >= 0 && name[i] == ' '; --i) {
 		name[i] = '\0';
 	}
+}
+
+// Show the table with the freshly added row picked out, and hold it long
+// enough to read. Drawn as its own loop rather than by calling
+// DrawHighScoreTable() and repainting the one row on top: the medals go
+// through Vid_DispSymbol(), which draws by XOR, so painting that row twice
+// would erase them.
+static void ShowNewEntry(int idx)
+{
+	int i;
+
+	Vid_ClearBuf();
+
+	swcolor(2);
+	swposcur(TABLE_X + 3, TABLE_Y);
+	swputs("TOP PILOTS");
+
+	// Bottom up, as DrawHighScoreTable() does.
+	for (i = MAX_HIGH_SCORES - 1; i >= 0; i--) {
+		swcolor(i == idx ? 1 : 3);
+		DrawHighScore(&high_scores[i], TABLE_X, TABLE_Y + 2 + i);
+	}
+
+	Vid_Update();
+	Timer_Sleep(3000);
 }
 
 #endif /* CASIO_LOOPY */
@@ -584,6 +621,10 @@ bool NewHighScore(score_t *s)
 	        sizeof(struct high_score) * (MAX_HIGH_SCORES - 1 - idx));
 	high_scores[idx] = new_hs;
 	SaveHighScoreTable();
+
+#ifdef CASIO_LOOPY
+	ShowNewEntry(idx);
+#endif
 
 	return true;
 }
