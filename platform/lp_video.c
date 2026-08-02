@@ -31,6 +31,13 @@
 
 #include "lp_platform.h"
 
+#ifdef LP_SHOW_FPS
+#include <stdio.h>
+
+#include "swtext.h"
+#include "timer.h"
+#endif
+
 // The bitmap layer's row stride is BM_WIDTH+1; we use a 256-wide layer so the
 // framebuffer maps 1:1 onto VRAM and the blit is a single linear copy.
 #define LOOPY_SCR_W 256
@@ -157,6 +164,63 @@ static void PollInput(void)
 }
 
 // --------------------------------------------------------------------------
+// Temporary FPS counter
+//
+// Counts presented frames. swdisp() ends with exactly one Vid_Update() per
+// game tic, so this is the achieved tic rate.
+//
+// Read it as "is the hardware keeping up", not "how fast can it go": Sopwith
+// paces itself to FPS (10) tics per second, so 10.0 is the target and the
+// ceiling. Anything below means a frame's work is overrunning its 100ms slot.
+//
+// Built only with `make SHOWFPS=1`.
+// --------------------------------------------------------------------------
+
+#ifdef LP_SHOW_FPS
+
+static int fps_x10;      // last computed rate, in tenths
+static int fps_frames;   // frames since the last sample
+static int fps_last_ms;
+
+static void FpsCount(void)
+{
+	int now = Timer_GetMS();
+	int elapsed = now - fps_last_ms;
+
+	++fps_frames;
+
+	// Sample about once a second. Using the measured interval rather than
+	// assuming exactly 1000ms keeps the figure honest when the field
+	// counter is coarse.
+	if (elapsed >= 1000) {
+		fps_x10 = fps_frames * 10000 / elapsed;
+		fps_frames = 0;
+		fps_last_ms = now;
+	}
+}
+
+static void FpsDraw(void)
+{
+	char buf[16];
+	int x, y;
+
+	// Drawn from inside Vid_Update, so it lands after everything the game
+	// drew this frame and cannot be overwritten. Save and restore the text
+	// cursor: callers do not expect presenting a frame to move it.
+	GetCursorPosition(&x, &y);
+
+	// Row 1, because swdisp() puts notifications on row 0.
+	swcolor(3);
+	swposcur(0, 1);
+	snprintf(buf, sizeof(buf), "%d.%d fps", fps_x10 / 10, fps_x10 % 10);
+	swputs(buf);
+
+	swposcur(x, y);
+}
+
+#endif /* LP_SHOW_FPS */
+
+// --------------------------------------------------------------------------
 // Presentation
 // --------------------------------------------------------------------------
 
@@ -238,6 +302,11 @@ void Vid_Update(void)
 	bios_vsync();
 	Timer_CountFrame();
 	PollInput();
+
+#ifdef LP_SHOW_FPS
+	FpsCount();
+	FpsDraw();
+#endif
 
 	// 8-way unrolled longword copy: the framebuffer is 51200 bytes, which
 	// divides evenly by 32, so no tail loop is needed.

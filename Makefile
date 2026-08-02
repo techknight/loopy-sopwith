@@ -66,6 +66,15 @@ TRACE ?= 0
 ifeq ($(TRACE),1)
 CFLAGS += -DLP_TRACE_BOOT
 endif
+# Temporary on-screen FPS counter; see platform/lp_video.c. Diagnostic only --
+# do not ship a ROM built with this.
+#
+# Note: make compares file timestamps, not CFLAGS, so toggling this (or TRACE)
+# on its own rebuilds nothing. Run `make clean` when you change either.
+SHOWFPS ?= 0
+ifeq ($(SHOWFPS),1)
+CFLAGS += -DLP_SHOW_FPS
+endif
 
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
 SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)
