@@ -199,16 +199,8 @@ restart:
 
 		// TODO: Replace the sync code with a PID loop like what
 		// Chocolate Doom uses.
-#ifdef LP_UNCAPPED
-		// Benchmark build: drop the "has a tic's worth of time
-		// passed" gate so a move is generated every iteration. The
-		// game then runs as fast as the hardware manages instead of
-		// being held to FPS, which is the point of measuring it.
-		if (latest_player_time[player] - countmove < MAX_NET_LAG) {
-#else
 		if (nowtime > nexttic &&
 		    latest_player_time[player] - countmove < MAX_NET_LAG) {
-#endif
 
 			NewMove();
 
@@ -237,14 +229,6 @@ restart:
 			swdisp();
 			swcollsn();
 			swsound();
-#ifdef LP_UNCAPPED
-			// swdisp() ends in Vid_Update(), which waits for
-			// vblank -- that is what keeps the clock advancing, so
-			// skipping the sleep below cannot stall time. Only
-			// sleep when we did not render, so the loop can never
-			// spin without a vsync.
-			continue;
-#endif
 		}
 
 		// sdh 15/11/2001: dont thrash the

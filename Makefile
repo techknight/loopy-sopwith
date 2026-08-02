@@ -62,27 +62,12 @@ CFLAGS += $(INCLUDES)
 # The game is built for this target only; make that visible to the sources.
 CFLAGS += -DCASIO_LOOPY
 # Boot checkpoint trace via a scratch VDP register; see lp_platform.h.
+#
+# Note: make compares file timestamps, not CFLAGS, so toggling this on its own
+# rebuilds nothing. Run `make clean` when you change it.
 TRACE ?= 0
 ifeq ($(TRACE),1)
 CFLAGS += -DLP_TRACE_BOOT
-endif
-# Temporary on-screen FPS counter; see platform/lp_video.c. Diagnostic only --
-# do not ship a ROM built with this.
-#
-# Note: make compares file timestamps, not CFLAGS, so toggling this (or TRACE)
-# on its own rebuilds nothing. Run `make clean` when you change either.
-SHOWFPS ?= 0
-ifeq ($(SHOWFPS),1)
-CFLAGS += -DLP_SHOW_FPS
-endif
-# Benchmark build: remove the 10Hz pacing so the counter reports the rate the
-# hardware actually sustains. Implies SHOWFPS, since the number is the point.
-# The game runs far too fast to play in this mode -- it is a measurement, not
-# a speed setting. Note the frame rate is still bounded at the 60Hz field rate
-# because Vid_Update() waits for vblank; see platform/lp_video.c.
-UNCAPPED ?= 0
-ifeq ($(UNCAPPED),1)
-CFLAGS += -DLP_UNCAPPED -DLP_SHOW_FPS
 endif
 
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
