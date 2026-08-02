@@ -17,7 +17,13 @@
 // VDP's 8bpp bitmap layer. Drawing into RAM rather than straight into VRAM
 // matters because Sopwith's renderer is XOR-based: it reads back every pixel
 // it touches, and read-modify-write over the cart/VDP bus is far slower than
-// against RAM.
+// against RAM. It also keeps the per-frame Vid_ClearBuf a plain memset, which
+// is most of why drawing into VRAM would not actually save anything -- the
+// clear alone is the same 51200 bytes the blit moves.
+//
+// The bitmap layer holds two pages and the blit targets whichever one is not
+// on screen; see the double-buffering note below. The blit itself is a chunked
+// DMA burst -- see BlitToPage.
 //
 
 #include <string.h>
@@ -30,6 +36,7 @@
 #include "video.h"
 
 #include "lp_platform.h"
+#include "lp_profile.h"
 
 // The bitmap layer's row stride is BM_WIDTH+1; we use a 256-wide layer so the
 // framebuffer maps 1:1 onto VRAM and the blit is a single linear copy.
@@ -40,6 +47,40 @@
 #define PRESENT_Y ((LOOPY_SCR_H - SCR_HGHT) / 2)
 
 static uint8_t framebuffer[SCR_HGHT * SCR_WDTH];
+
+// --------------------------------------------------------------------------
+// Double buffering
+//
+// The bitmap layer has no base-address register -- BM_SCROLLX/BM_SCROLLY are
+// the only way to move the scanout origin -- so a page flip is a scroll write,
+// not a pointer swap. BM_MODE_8BPP_SHARED presents VRAM as a 256x512 canvas,
+// which is the whole 128KB, so scrolling by 256 rows selects between two
+// 256x256 pages at byte 0 and byte 0x10000. Both are already there; nothing
+// about the pixel format has to change to get them.
+//
+// This is what makes the presentation tear-free. Before it, Vid_Update waited
+// for vblank and then started a 51200-byte copy, which cannot finish inside
+// the ~39-line blanking window -- so the copy ran through active display,
+// overwriting the exact memory the VDP was scanning out. Now the copy targets
+// the page that is not on screen and only the flip happens at vblank.
+//
+// Double buffering usually forces dirty-rectangle tracking, because the page
+// coming back round is two frames stale. Not here: every Vid_Update blits the
+// whole RAM buffer, so whichever page it targets is completely overwritten.
+// That holds for the callers that draw incrementally (menus, text, high
+// scores) too -- they accumulate into the persistent RAM buffer and then blit
+// all of it.
+#define VRAM_PAGE_STRIDE 0x10000
+#define PAGE_SCROLLY(p)  ((p) ? 256 : 0)
+
+// Page 0 is on display once Vid_Init has run, so the first frame is built in
+// page 1.
+static int back_page = 1;
+
+// Defined down in the presentation section, but Vid_Init needs them to clear
+// both pages before the layer comes on.
+static void BlitInit(void);
+static void BlitToPage(int page);
 
 bool vid_fullscreen = false;
 
@@ -134,12 +175,16 @@ int controller_bindings[NUM_KEYS] = {
 // Sampling in the main loop meant sampling only around the calls that wait for
 // vblank, so nothing was seen while a frame was being drawn. That is fine when
 // the drawing is quick, and it is why gameplay and the options menu behave --
-// but the title screen background costs roughly 20,000 Vid_PlotPixel calls to
-// redraw, over 11,000 of them in clrprmpt() alone, against about 3,800 for the
-// options background. On real hardware that is long enough that a press could
-// begin and end entirely inside a single cursor-move redraw, so the main menu
-// dropped inputs while everything else looked fine. Under emulation the draw
-// is quick enough to hide it.
+// but the title screen background used to cost roughly 20,000 Vid_PlotPixel
+// calls to redraw, over 11,000 of them in clrprmpt() alone, against about
+// 3,800 for the options background. On real hardware that was long enough that
+// a press could begin and end entirely inside a single cursor-move redraw, so
+// the main menu dropped inputs while everything else looked fine. Under
+// emulation the draw is quick enough to hide it.
+//
+// The redraw is a good deal cheaper now that clrprmpt() is a Vid_Box and the
+// plot is inlined, but the interrupt stays: it is what makes the input path
+// independent of how long a frame takes, rather than merely fast enough today.
 //
 // A hardware interrupt keeps sampling whatever the CPU is busy with, which is
 // the only thing that closes that window properly.
@@ -296,6 +341,16 @@ void Vid_Init(void)
 	VDP.BM_CTRL = BM_MODE_8BPP_SHARED;
 	VDP.BM_SUBPAL = BM_SUBPAL(0, 0, 0, 0);
 	VDP.BM_COL_LATCH[0] = 0;
+
+	// Both pages have to be cleared before the layer comes on, or the first
+	// flip presents whatever VRAM powered up holding. The framebuffer was
+	// zeroed above, so blitting it twice does it -- and exercises the blit
+	// path once before anything depends on it.
+	BlitInit();
+	BlitToPage(0);
+	BlitToPage(1);
+	back_page = 1;
+
 	VDP.SCREENPRIO = BLEND_MATH_ADD | SCREEN_A_ENABLE | PRIORITY_BM_A |
 	                 PRIORITY_BG0_A | PRIORITY_OBJ0_A;
 	VDP.LAYER_CTRL = LAYER_SCREEN(LAYER_SCREEN_A, LAYER_SCREEN_A,
@@ -319,16 +374,19 @@ void Vid_Reset(void)
 	// Nothing to do: the display mode never changes.
 }
 
-void Vid_Update(void)
+#ifdef LP_BLIT_CPU
+
+// Fallback path. The DMA blit below is the one that ships and has since been
+// run on hardware clean, but keep a way to build without it:
+// `make LP_BLIT_CPU=1`. If the console ever misbehaves in a way that points at
+// the DMAC -- dropped MIDI bytes and missed input are the symptoms to expect,
+// since a burst stalls the CPU -- this isolates it in one build flag.
+static void BlitToPage(int page)
 {
 	const uint32_t *src = (const uint32_t *) framebuffer;
-	volatile uint32_t *dst =
-	    (volatile uint32_t *) &VDP.BITMAP_VRAM_8BIT[0];
+	volatile uint32_t *dst = (volatile uint32_t *)
+	    &VDP.BITMAP_VRAM_8BIT[page * VRAM_PAGE_STRIDE];
 	int n = (int) (sizeof(framebuffer) / (4 * 8));
-
-	bios_vsync();
-	Timer_CountFrame();
-	PollInput();
 
 	// 8-way unrolled longword copy: the framebuffer is 51200 bytes, which
 	// divides evenly by 32, so no tail loop is needed.
@@ -344,6 +402,101 @@ void Vid_Update(void)
 		dst += 8;
 		src += 8;
 	}
+}
+
+static void BlitInit(void)
+{
+}
+
+#else
+
+// SH7021 on-chip DMAC, channel 0. This control word is the hardware-verified
+// present configuration from the sibling LoopyDOOM port -- DE (enable), 16-bit
+// transfers to match the VDP's 16-bit data bus, burst mode, auto-request, both
+// addresses incrementing -- measured there at about 7.5 MB/s, roughly 3.6x
+// what the CPU copy manages.
+//
+// Bit 2 (interrupt enable) must stay clear: LoopyMSE asserts on a DMA transfer
+// with it set, and asserts are live in the shipped emulator build.
+#define DMAC_CHCR_BLIT 0x5C19
+#define DMAC_CHCR_TE   0x0002 // transfer-end flag
+#define DMA_SPIN_MAX   100000u
+
+// Rows per burst.
+//
+// The obvious thing is one burst for the whole frame -- unlike DOOM we have a
+// 1:1 layout and could issue all 25600 words at once. It would also break the
+// sound. Burst mode holds the bus until the count expires, so the CPU is
+// stalled and interrupts cannot land, and one whole-frame burst is around
+// 6.8ms: three missed ticks of the 500Hz ITU1 handler, which is the MIDI byte
+// clock and the gamepad sampler both (see lp_clock.c -- the 2ms period is a
+// hard requirement of the sound backend, not a preference). Eight rows is
+// 1024 words, roughly 0.27ms, comfortably inside one tick. 200 rows divides
+// evenly by 8, so there is no short final burst.
+#define BLIT_ROWS_PER_BURST 8
+
+static void BlitToPage(int page)
+{
+	const uint8_t *src = framebuffer;
+	uint32_t dst =
+	    (uint32_t) &VDP.BITMAP_VRAM_8BIT[page * VRAM_PAGE_STRIDE];
+	int left = SCR_HGHT;
+
+	while (left > 0) {
+		int rows = left < BLIT_ROWS_PER_BURST ? left
+		                                      : BLIT_ROWS_PER_BURST;
+		uint32_t spin = 0;
+
+		DMAC_SAR0 = (uint32_t) src;
+		DMAC_DAR0 = dst;
+		DMAC_TCR0 = (uint16_t) (rows * (SCR_WDTH / 2));
+		DMAC_CHCR0 = DMAC_CHCR_BLIT; // writing DE=1 kicks the burst
+
+		// Bounded: a DMAC that never raises TE would otherwise hang the
+		// console outright, and a torn frame is a better failure than a
+		// dead one.
+		while (!(DMAC_CHCR0 & DMAC_CHCR_TE) && spin < DMA_SPIN_MAX) {
+			++spin;
+		}
+
+		src += rows * SCR_WDTH;
+		dst += (uint32_t) (rows * SCR_WDTH);
+		left -= rows;
+	}
+}
+
+static void BlitInit(void)
+{
+	sys_setDmaEnabled(true);
+}
+
+#endif // LP_BLIT_CPU
+
+void Vid_Update(void)
+{
+	// Build into the page the VDP is not scanning out. This runs during
+	// active display on purpose -- that is the whole point of having two
+	// pages, and it is time that used to be spent racing the beam.
+	LP_PROF_ENTER(LP_PHASE_BLIT);
+	BlitToPage(back_page);
+	LP_PROF_LEAVE(LP_PHASE_BLIT);
+
+	LP_PROF_ENTER(LP_PHASE_WAIT);
+	bios_vsync();
+	LP_PROF_LEAVE(LP_PHASE_WAIT);
+
+	// The flip. One 16-bit store, inside the blanking window: the VDP
+	// re-reads this register every scanline and nothing latches it, so a
+	// write that lands mid-frame is a raster split rather than a flip.
+	// Writing BM_SCROLLY[0] on its own also keeps it a 16-bit access --
+	// the neighbouring BM_SCROLLY[1] is why the VDP struct is volatile, so
+	// that GCC cannot fold the pair into one 32-bit store the hardware
+	// decodes as something else.
+	VDP.BM_SCROLLY[0] = PAGE_SCROLLY(back_page);
+	back_page ^= 1;
+
+	Timer_CountFrame();
+	PollInput();
 }
 
 bool Vid_GetCtrlBreak(void)

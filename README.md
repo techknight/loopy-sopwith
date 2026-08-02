@@ -10,7 +10,7 @@ hardware and under emulation.
 ![Title screen](docs/title.png)
 ![Gameplay](docs/gameplay.png)
 
-Version 1.2, based on SDL Sopwith 2.9.0.
+Version 1.3, based on SDL Sopwith 2.9.0.
 Ported by Derek Quenneville <techknight@techknight.com>.
 
 ## Controls
@@ -123,11 +123,67 @@ in `platform/`; `src/` is upstream code with a small number of changes.
 **Video.** The game draws into a 256x200 buffer in main RAM, which `Vid_Update`
 blits into the VDP's 8bpp bitmap layer once per field. The layer is configured
 256 pixels wide so the buffer maps 1:1 onto VRAM and the blit is a single
-linear longword copy. Drawing into RAM rather than straight into VRAM matters
-because Sopwith's renderer is XOR-based — it reads back every pixel it touches,
-and read-modify-write over the VDP bus is far slower than against RAM. Only
-palette entries 0-3 are used; the SDL build's palette table was carried over
-and converted to RGB555.
+linear copy. Drawing into RAM rather than straight into VRAM matters because
+Sopwith's renderer is XOR-based — it reads back every pixel it touches, and
+read-modify-write over the VDP bus is far slower than against RAM. It also
+means the per-frame `Vid_ClearBuf` stays a plain `memset`, which is most of why
+drawing directly into VRAM would not actually save anything: the clear alone is
+the same 51,200 bytes the blit moves. Only palette entries 0-3 are used; the
+SDL build's palette table was carried over and converted to RGB555.
+
+**Page flipping.** The bitmap layer has no base-address register — `BM_SCROLLX`
+and `BM_SCROLLY` are the only way to move the scanout origin, so a page flip is
+a scroll write rather than a pointer swap. `BM_MODE_8BPP_SHARED` presents VRAM
+as a 256x512 canvas, which is the entire 128 KB, so scrolling down by 256 rows
+selects between two 256x256 pages at byte 0 and byte 0x10000. Both were always
+there; nothing about the pixel format had to change to use them, and in
+particular 4bpp — the obvious way to make two pages fit — is not needed and
+would only add a nibble read-modify-write to every pixel the renderer touches.
+
+This is what makes the presentation tear-free. Before it, `Vid_Update` waited
+for vblank and *then* started the copy, which cannot possibly finish inside the
+~39-line blanking window — so it ran through active display, overwriting the
+exact memory the VDP was scanning out. Now the copy targets the page that is
+not on screen, and only the flip happens at vblank: one 16-bit store to
+`BM_SCROLLY[0]`. It has to be inside the blanking window, because the VDP
+re-reads that register every scanline and nothing latches it; a write that
+lands mid-frame is a raster split, not a flip.
+
+Double buffering normally forces dirty-rectangle tracking, since the page
+coming back round is two frames stale. Not here — every `Vid_Update` blits the
+whole RAM buffer, so whichever page it targets is completely overwritten. That
+holds for the callers that draw incrementally (menus, text, high scores) too:
+they accumulate into the persistent RAM buffer and then blit all of it.
+
+**The blit.** The SH7021's on-chip DMAC moves the frame, at roughly 7.5 MB/s
+against about 2 MB/s for a CPU copy. The configuration is the one the sibling
+LoopyDOOM port verified on hardware — 16-bit transfers to match the VDP's data
+bus, burst mode, auto-request — with one difference that matters. DOOM issues a
+burst per row because its rows are narrower than the VRAM stride; here the
+layout is 1:1 and the whole frame *could* go as one 25,600-word burst, which
+would be a mistake. Burst mode holds the bus until the count expires, so the
+CPU is stalled and interrupts cannot land, and one whole-frame burst is around
+6.8 ms — three missed ticks of the 500 Hz ITU1 handler that is the MIDI byte
+clock and the gamepad sampler both. It is split into eight-row bursts (~0.27 ms)
+instead, comfortably inside one tick. `make LP_BLIT_CPU=1` restores the CPU
+copy if the DMAC ever needs to be ruled out.
+
+**Per-pixel drawing.** `Vid_PlotPixel` and `Vid_XorPixel` are `static inline` in
+`src/video.h` rather than functions in `video.c`. They are the innermost thing
+the game does, there is no LTO in the build to recover a cross-TU call, and the
+callers run out of uncached cart ROM. Two callers were not pixel plotting at all
+but rectangle fills written a pixel at a time — `clrprmpt()` at 11,264 calls and
+`colorscreen()` at 46,336, the latter once per *frame* while an ox is splatted.
+Both now go through `Vid_Box`, which is a `memset` per row.
+
+**Profiling.** `make PROFILE=1` puts a frame-time breakdown on screen: draw,
+vblank wait, blit, and the last title-screen redraw. Resolution is one 2 ms ITU
+tick, so spans are accumulated over 64 frames and divided at the end; reading
+`TCNT` for the sub-tick remainder would be finer but LoopyMSE asserts on any
+16-bit `TCNT` access. Note that the blit figure reads as 0.0 ms under
+emulation — LoopyMSE performs a DMA transfer instantaneously inside the
+register write — and that the emulator does not model the cart ROM fetch
+penalty either. Both numbers only mean something on hardware.
 
 **Screen size.** Sopwith is a 320x200 game and the Loopy displays 256x224.
 `SCR_WDTH` is set to 256 and the 200-line playfield kept as-is (`MAX_Y` and the
@@ -200,11 +256,15 @@ for the numbers again:
 `make SNDDEFS='-DLPSND_TONE_VOICE=1 -DLPSND_ENGINE_LEVEL=3'`.
 
 The title music is pumped from inside the screen redraw as well as from the
-menu loop. A title-screen redraw is upwards of 100 ms on hardware — some
-16,000 single-pixel calls out of uncached cart ROM — which is nearly two sound
-ticks, and without those extra pumps the anthem holds a note for twice its
-length and then rushes the backlog, heard as a note played too long followed by
-a missing one. For the same reason the menu redraws only when its background
+menu loop. A title-screen redraw used to be upwards of 100 ms on hardware —
+some 16,000 single-pixel calls out of uncached cart ROM — which is nearly two
+sound ticks, and without those extra pumps the anthem holds a note for twice
+its length and then rushes the backlog, heard as a note played too long
+followed by a missing one. Inlining the plot and turning `clrprmpt()` into a
+`memset` took two thirds of those calls out (see **Per-pixel drawing** above),
+so the pumps inside the fills themselves are gone; the ones around the rest of
+the redraw stay, and `PROFILE=1` reports the redraw time as `T` so the margin
+can be checked rather than assumed. For the same reason the menu redraws only when its background
 actually changes rather than on a 250 ms timer, which was firing about thirty
 redraws for every one that painted anything different. Neither shows up under
 emulation, which does not model the ROM fetch penalty.
@@ -214,11 +274,20 @@ battery-backed SRAM instead of config files. Blocks are tagged with a magic
 value and a length, so a fresh cart — or a build whose tables changed size —
 reads as empty rather than as garbage.
 
-**Status bar.** The minimap is 160 pixels wide for the built-in level, which
-does not fit beside the gauges on a 256-pixel screen. The map is right-aligned
-against the screen edge and the gauges moved with it, and medals and ribbons
-are not drawn during play — they still appear in the high score table, and the
-Medals setting still controls them there.
+**Status bar.** The minimap is 158 pixels wide for the built-in level, which
+does not fit beside the gauges at their original position on a 256-pixel
+screen. The map is right-aligned against the screen edge and the gauges moved
+with it, which leaves the bar as: score at x 0-47, medals at 49-74, ribbons at
+50-73, gauges at 78-93, map at 98-255.
+
+Medals and ribbons were dropped from the in-game bar for a while on the
+grounds that the gauges needed the space. They did not — that was an arithmetic
+error, and the two were never in contact. They are drawn during play again,
+with three pixels between the last medal and the first gauge. Worth knowing if
+the layout is ever touched again: the medal extent is the worst case over every
+award order, and `dispmedals()` has to stay after `dispscore()`, whose `Vid_Box`
+clears x 0-79 across the whole bar every frame. The Medals setting still
+controls the high score table as well.
 
 **Dropped.** Network play (no transport), custom mission files (no filesystem
 and no command line), missiles and starbursts, and the key-bindings menu. That

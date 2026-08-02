@@ -41,6 +41,13 @@
 #include "swtitle.h"
 #include "timer.h"
 
+#ifdef CASIO_LOOPY
+#include "lp_profile.h"
+#else
+#define LP_PROF_ONESHOT_START() 0u
+#define LP_PROF_ONESHOT_END(t)  ((void) (t))
+#endif
+
 // How many milliseconds from when the title screen appears to when the high
 // score table gets shown?
 #define HIGH_SCORE_PERIOD 10000
@@ -397,28 +404,32 @@ bool ctlbreak(void)
 // clear bottom of screen
 void clrprmpt(void)
 {
-	int x, y;
+	// Rows 0-43 of the game's bottom-left coordinate space. Vid_Box starts
+	// at y and walks downward in game-y for h+1 rows, so h is 43 for the 44
+	// rows this used to clear a pixel at a time.
+	//
+	// It was 11,264 single-pixel calls -- two thirds of a title screen
+	// redraw, and on real hardware long enough to stall the title music
+	// audibly, which is why it used to pump swsndupdate() every eight rows.
+	// As 44 memsets it no longer needs pumping, but one call is kept: the
+	// music has to survive the rest of the redraw around it too, and the
+	// symptom does not reproduce under emulation.
+	Vid_Box(0, 43, SCR_WDTH, 43, 0);
 
-	for (y = 0; y <= 43; ++y) {
 #ifdef CASIO_LOOPY
-		// This loop alone is two thirds of a title screen redraw --
-		// 11,264 single-pixel calls -- and on real hardware that is
-		// long enough to stall the title music audibly. Pump it every
-		// few rows; see the note in DrawMenu() in swmenu.c.
-		if ((y & 7) == 0) {
-			swsndupdate();
-		}
+	swsndupdate();
 #endif
-		for (x = 0; x < SCR_WDTH; ++x) {
-			Vid_PlotPixel(x, y, 0);
-		}
-	}
 
 	swposcur(0, 20);
 }
 
 static void TitleScreenBackground(void *unused)
 {
+	// The title redraw is where the per-pixel draw path hurts most, and it
+	// happens too rarely for any per-frame average to see it. Time it on
+	// its own; see platform/lp_profile.c.
+	uint32_t prof = LP_PROF_ONESHOT_START();
+
 	swtitln();
 	clrprmpt();
 
@@ -438,6 +449,8 @@ static void TitleScreenBackground(void *unused)
 	swputs(" GPL");
 	swposcur(0, 20);
 #endif
+
+	LP_PROF_ONESHOT_END(prof);
 }
 
 static bool gethost(void)

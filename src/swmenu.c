@@ -210,13 +210,19 @@ static void DrawMenu(const struct menu *menu, int selected)
 #ifdef CASIO_LOOPY
 	// Keep the tune moving while we draw.
 	//
-	// A title screen redraw costs upwards of 100ms on real hardware --
-	// some 16,000 single-pixel calls out of uncached cart ROM, plus two
+	// A title screen redraw used to cost upwards of 100ms on real hardware
+	// -- some 16,000 single-pixel calls out of uncached cart ROM, plus two
 	// waits for vblank. That is nearly two sound ticks, so without these
 	// the anthem holds a note for twice its length and then rattles
 	// through the backlog one note per frame afterwards, which is heard as
 	// a note played too long followed by a missing one. The emulator does
 	// not model the ROM fetch penalty, so it never shows up there.
+	//
+	// Inlining Vid_PlotPixel and turning clrprmpt() into a Vid_Box took
+	// most of that out, and the pumps that used to sit inside the fills
+	// themselves are gone. These stay: the text and artwork around them are
+	// still per-pixel work, and `make PROFILE=1` reports the redraw time
+	// (the T field) if the margin needs checking again.
 	//
 	// swsndupdate() advances at most one tick per call and is paced off
 	// the hardware clock, so calling it often is free and cannot run the

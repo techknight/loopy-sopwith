@@ -177,19 +177,8 @@ void Vid_DispGround_Solid(GRNDTYPE *gptr, int xstart, int w)
 	}
 }
 
-void Vid_PlotPixel(int x, int y, int clr)
-{
-	uint8_t *sptr = vid_vram + (SCR_HGHT - 1 - y) * vid_pitch + x;
-
-	*sptr = clr & 3;
-}
-
-void Vid_XorPixel(int x, int y, int clr)
-{
-	uint8_t *sptr = vid_vram + (SCR_HGHT - 1 - y) * vid_pitch + x;
-
-	*sptr ^= clr & 3;
-}
+// Vid_PlotPixel and Vid_XorPixel live in video.h as static inline; see the
+// note there.
 
 // Returns the color of the fuselage for planes of a given faction.
 // This is used for the colors shown for objects on the map.

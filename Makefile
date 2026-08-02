@@ -69,6 +69,26 @@ TRACE ?= 0
 ifeq ($(TRACE),1)
 CFLAGS += -DLP_TRACE_BOOT
 endif
+# On-screen frame-time breakdown; see platform/lp_profile.c. Off by default --
+# it costs a text line and a handful of clock reads per frame, and the numbers
+# only mean anything on real hardware anyway.
+#
+# Same timestamp caveat as TRACE: run `make clean` when you change it.
+PROFILE ?= 0
+ifeq ($(PROFILE),1)
+CFLAGS += -DLP_PROFILE
+endif
+# Present the frame with the CPU instead of the on-chip DMAC. The DMA path is
+# the default, is several times faster, and has been run on hardware clean --
+# but a burst stalls the CPU, so the DMAC is the first thing to suspect if
+# sound or input ever go wrong. This is the escape hatch: build with it and see
+# whether the symptom goes away.
+#
+# Same timestamp caveat as TRACE: run `make clean` when you change it.
+LP_BLIT_CPU ?= 0
+ifeq ($(LP_BLIT_CPU),1)
+CFLAGS += -DLP_BLIT_CPU
+endif
 # Synth voice overrides for platform/lp_sound.c. The uPD937's instrument list
 # is undocumented, so the defaults are guesses; the shortlists offered in the
 # options menu can be replaced from here without editing the source, e.g.

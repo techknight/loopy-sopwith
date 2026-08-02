@@ -66,7 +66,7 @@
 // 500 interrupts a second is around 0.3% of the CPU. The gamepad is
 // deliberately left at the 100Hz it was validated at -- see PAD_DIV.
 #define CLOCK_HZ     (F_CPU / 8)
-#define TICK_MS      2
+#define TICK_MS      LP_CLOCK_TICK_MS
 #define TICK_COUNTS  (CLOCK_HZ / (1000 / TICK_MS))
 
 #if TICK_COUNTS > 65535
@@ -149,4 +149,9 @@ uint32_t LP_ClockMS(void)
 	// finer than anything that reads this. A single volatile read also
 	// avoids having to guard against the handler firing mid-read.
 	return clock_ticks * TICK_MS;
+}
+
+uint32_t LP_ClockTicks(void)
+{
+	return clock_ticks;
 }

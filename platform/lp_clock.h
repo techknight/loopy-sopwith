@@ -23,6 +23,15 @@ void LP_ClockInit(void);
 // CPU is doing, which is the whole point -- see lp_clock.c.
 uint32_t LP_ClockMS(void);
 
+// Raw compare-match ticks since LP_ClockInit(), in LP_CLOCK_TICK_MS units.
+// LP_ClockMS() is this scaled; the unscaled count exists for the profiler,
+// which accumulates deltas across many frames and only divides at the end.
+uint32_t LP_ClockTicks(void);
+
+// Duration of one tick. Deliberately exposed rather than assumed: this is the
+// resolution of every measurement taken through LP_ClockTicks().
+#define LP_CLOCK_TICK_MS 2
+
 // ITU4 compare-match handler. Referenced by the vector table in boot/.
 void LP_ClockISR(void);
 

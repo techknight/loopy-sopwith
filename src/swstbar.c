@@ -9,8 +9,8 @@
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
 // Modified 2026-08 for the Casio Loopy port (loopy-sopwith):
-// the map is clamped so it cannot overrun a narrow screen, the gauges move
-// with it, and medals are not drawn during play.
+// the map is clamped so it cannot overrun a narrow screen and the gauges move
+// with it.
 //
 //
 // Status bar code
@@ -42,7 +42,29 @@ static int MapLeftEdge(void)
 // relative to it and move with it when it has to shift.
 #define GAUGE_INSET 25
 
-#ifndef CASIO_LOOPY
+// Medals and ribbons are drawn at fixed coordinates inherited from the
+// original 320-pixel layout, and they still fit here. Worked through, because
+// this was once removed on the assumption that they did not:
+//
+//   score digits  x 0-47    (the position shift in dispscore() for large
+//                            scores exists precisely to protect what follows)
+//   medals        x 49-74   rows 0-11
+//   ribbons       x 50-73   rows 13-16
+//   gauges        x 78-93   rows 0-9    (MapLeftEdge() - GAUGE_INSET + sep)
+//   map           x 98-255  rows 0-15
+//
+// So three clear pixels between the last medal and the first gauge. Tight, but
+// the numbers on both sides are fixed. The medal figure is the worst case over
+// every award order: the cursor starts at 50 and advances {10,8,8} with draw
+// offsets {0,-1,-1}, and GiveMedal() dedupes, so the three ids are always
+// distinct. Ribbons never reach as far.
+//
+// The gauge figure follows from MapLeftEdge() being 98, which follows from
+// gm_max_x = 3000 for the built-in level. A narrower level would push the
+// gauges left into the medals, but LoadCustomLevel() is a stub on the Loopy so
+// currgame is always &original_level. conf_missiles would tighten the gauges
+// to sep=3 and start them at x 76, leaving one pixel -- still clear -- and it
+// is switched off for good here anyway; see the note in swconf.c.
 
 static void dispribbonrow(int *ribbonid, int ribbons_nr, int y)
 {
@@ -82,8 +104,6 @@ static void dispmedals(OBJECTS *ob)
 		              ob->ob_score.ribbons_nr - 3, 14);
 	}
 }
-
-#endif /* !CASIO_LOOPY */
 
 static void dispscore(OBJECTS *ob)
 {
@@ -237,13 +257,9 @@ void dispstatusbar(void)
 	dispscore(consoleplayer);
 	dispgauges(consoleplayer);
 
-#ifndef CASIO_LOOPY
-	// Not shown during play on the Loopy: the medals and ribbons sit at
-	// x=50-82, which the gauges need once the map is shifted left to fit
-	// the 256-pixel screen. conf_medals still controls whether they appear
-	// in the high score table.
+	// Must come after dispscore(): its Vid_Box clears x 0-79 across the
+	// whole bar, which includes the medal and ribbon area.
 	if (conf_medals) {
 		dispmedals(consoleplayer);
 	}
-#endif
 }

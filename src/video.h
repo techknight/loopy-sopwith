@@ -109,9 +109,27 @@ extern void Vid_DispGround(GRNDTYPE *gptr, int xstart, int w);
 extern void Vid_DispGround_Solid(GRNDTYPE *gptr, int xstart, int w);
 
 // draw a pixel
+//
+// Deliberately in the header rather than in video.c. These are the innermost
+// operation the game has -- a title screen redraw is some 16,000 of them, and
+// clearing the prompt area alone used to be 11,264 -- and out of line they
+// cost a call, a reload of both globals and a multiply apiece, with no LTO in
+// the build to recover any of it. Sopwith's origin is bottom-left, so y is
+// flipped here; row 0 of the buffer is the top of the screen.
 
-extern void Vid_PlotPixel(int x, int y, int clr);
-extern void Vid_XorPixel(int x, int y, int clr);
+static inline void Vid_PlotPixel(int x, int y, int clr)
+{
+	uint8_t *sptr = vid_vram + (SCR_HGHT - 1 - y) * vid_pitch + x;
+
+	*sptr = clr & 3;
+}
+
+static inline void Vid_XorPixel(int x, int y, int clr)
+{
+	uint8_t *sptr = vid_vram + (SCR_HGHT - 1 - y) * vid_pitch + x;
+
+	*sptr ^= clr & 3;
+}
 
 // draw a symbol
 

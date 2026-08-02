@@ -31,6 +31,13 @@
 #include "swstbar.h"
 #include "swtext.h"
 
+#ifdef CASIO_LOOPY
+#include "lp_profile.h"
+#else
+#define LP_PROF_ENTER(p) ((void) 0)
+#define LP_PROF_LEAVE(p) ((void) 0)
+#endif
+
 #define NOTIFICATION_BUF_SIZE ((SCR_WDTH / 8) + 1)
 #define NOTIFICATION_TIME_MS  2000
 
@@ -167,6 +174,8 @@ void swdisp(void)
 {
 	OBJECTS *ob;
 
+	LP_PROF_ENTER(LP_PHASE_DRAW);
+
 	Vid_ClearBuf();
 
 	// display the status bar
@@ -218,6 +227,23 @@ void swdisp(void)
 		swputs(notification_buf);
 	}
 
+	LP_PROF_LEAVE(LP_PHASE_DRAW);
+
+#ifdef LP_PROFILE
+	{
+		// Drawn after the span closes, so the profiler never charges
+		// the frame for the cost of reporting on it. Row 1 keeps it
+		// clear of the notification line above.
+		const char *line = LP_ProfileFrame();
+
+		if (line != 0) {
+			swposcur(0, 1);
+			swcolor(3);
+			swputs(line);
+		}
+	}
+#endif
+
 	// need to update the screen as we arent writing
 	// directly into vram any more
 	Vid_Update();
@@ -225,13 +251,12 @@ void swdisp(void)
 
 void colorscreen(int color)
 {
-	int x, y;
-
-	for (y = 19; y < SCR_HGHT; ++y) {
-		for (x = 0; x < SCR_WDTH; ++x) {
-			Vid_PlotPixel(x, y, color);
-		}
-	}
+	// Game-y 19 up to SCR_HGHT-1 inclusive. Vid_Box starts at the top of
+	// that span and walks downward for h+1 rows, so h is the span minus one.
+	// This was 46,336 single-pixel calls.
+	// Vid_Box does not mask, where the per-pixel path used to; keep the
+	// guarantee so an out-of-range colour cannot reach the framebuffer.
+	Vid_Box(0, SCR_HGHT - 1, SCR_WDTH, SCR_HGHT - 1 - 19, color & 3);
 }
 
 //
