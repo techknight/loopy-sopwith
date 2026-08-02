@@ -22,6 +22,10 @@ void Timer_CountFrame(void);
 // nothing attached). Used by the printf shims in lp_sys.c.
 void LP_DebugPrint(const char *s);
 
+// Sample the gamepad. Called from the timer interrupt so that presses are
+// still seen while the main loop is busy drawing; see lp_video.c.
+void LP_PadSample(void);
+
 // Boot-time checkpoint trace.
 //
 // The serial port is not a reliable early-boot channel (nothing may be

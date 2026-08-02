@@ -42,6 +42,7 @@
 #include "loopy.h"
 
 #include "lp_clock.h"
+#include "lp_platform.h"
 
 // Counter input is F_CPU/8, and the counter is cleared every TICK_COUNTS,
 // giving an interrupt every 10ms. 100 interrupts a second is a negligible
@@ -67,6 +68,11 @@ void LP_ClockISR(void)
 	ITU_TSR1 = (uint8_t) ~TSR_IMFA;
 
 	++clock_ticks;
+
+	// Sample the gamepad here too. This is the only place that keeps
+	// running while the main loop is busy redrawing, which is what stops
+	// presses being missed during a slow redraw -- see lp_video.c.
+	LP_PadSample();
 }
 
 void LP_ClockInit(void)

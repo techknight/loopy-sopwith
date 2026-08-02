@@ -123,21 +123,75 @@ int controller_bindings[NUM_KEYS] = {
     0,                  // KEY_SOUND (unmapped)
 };
 
-static uint32_t buttons_held;
-static uint32_t buttons_pressed; // edge-triggered, consumed by menu code
+// The pad is sampled from the timer interrupt (LP_PadSample below), not from
+// the main loop.
+//
+// Sampling in the main loop meant sampling only around the calls that wait for
+// vblank, so nothing was seen while a frame was being drawn. That is fine when
+// the drawing is quick, and it is why gameplay and the options menu behave --
+// but the title screen background costs roughly 20,000 Vid_PlotPixel calls to
+// redraw, over 11,000 of them in clrprmpt() alone, against about 3,800 for the
+// options background. On real hardware that is long enough that a press could
+// begin and end entirely inside a single cursor-move redraw, so the main menu
+// dropped inputs while everything else looked fine. Under emulation the draw
+// is quick enough to hide it.
+//
+// A hardware interrupt keeps sampling whatever the CPU is busy with, which is
+// the only thing that closes that window properly.
+static volatile uint32_t pad_held;
+static volatile uint32_t pad_menu_edges; // consumed by Vid_ControllerMenuKey
+static volatile uint32_t pad_game_edges; // consumed by PollInput
+static volatile bool pad_ready;
 static int ctrlbreak;
 
-// Poll the pad and fold the result into keysdown[]. Called once per frame
-// from Vid_Update, and also from Vid_GetKey so that menus (which do not
-// render through Vid_Update every iteration) still see fresh input.
+// Block interrupts around the read-modify-write sequences below, so an edge
+// arriving mid-update cannot be lost. These run for a handful of instructions.
+static inline uint32_t IrqBlock(void)
+{
+	uint32_t sr, masked;
+
+	__asm__ __volatile__("stc sr,%0" : "=r"(sr));
+	masked = sr | 0x000000F0;
+	__asm__ __volatile__("ldc %0,sr" : : "r"(masked));
+	return sr;
+}
+
+static inline void IrqRestore(uint32_t sr)
+{
+	__asm__ __volatile__("ldc %0,sr" : : "r"(sr));
+}
+
+// Called from the timer interrupt every 10ms. See lp_clock.c.
+void LP_PadSample(void)
+{
+	uint32_t now, edges;
+
+	if (!pad_ready) {
+		return;
+	}
+
+	// Read the VDP's own controller register rather than the BIOS copy in
+	// biosvar_gamepad: the BIOS only refreshes that inside bios_vsync(),
+	// so it is exactly as stale as the main loop during a long redraw.
+	now = READ_GAMEPAD1_RAW;
+
+	edges = now & ~pad_held;
+	pad_held = now;
+	pad_menu_edges |= edges;
+	pad_game_edges |= edges;
+}
+
+// Fold the interrupt-sampled state into keysdown[] for the game.
 static void PollInput(void)
 {
-	uint32_t now = READ_GAMEPAD1;
-	uint32_t pressed = now & ~buttons_held;
+	uint32_t now, pressed, sr;
 	int i;
 
-	buttons_pressed |= pressed;
-	buttons_held = now;
+	sr = IrqBlock();
+	now = pad_held;
+	pressed = pad_game_edges;
+	pad_game_edges = 0;
+	IrqRestore(sr);
 
 	for (i = 1; i < NUM_KEYS; ++i) {
 		int mask = controller_bindings[i];
@@ -221,6 +275,14 @@ void Vid_Init(void)
 
 	// Scan the gamepad every vblank.
 	bios_vdpMode(CONTROL_MODE_GAMEPAD, VIDEO_HEIGHT_224P);
+
+	// Only let the interrupt start sampling now that scanning is on.
+	// Before this the controller register holds nothing meaningful, and
+	// reading it would manufacture edges out of the initial garbage.
+	pad_held = 0;
+	pad_menu_edges = 0;
+	pad_game_edges = 0;
+	pad_ready = true;
 }
 
 void Vid_Reset(void)
@@ -346,7 +408,7 @@ enum menukey Vid_ControllerMenuKey(void)
 	Timer_CountFrame();
 	PollInput();
 
-	pressed = buttons_pressed;
+	pressed = pad_menu_edges;
 
 	// Menu input must not carry over into the game. A and B select and go
 	// back here, but are also Fire gun and Drop bomb, and the "was
@@ -360,7 +422,9 @@ enum menukey Vid_ControllerMenuKey(void)
 #define TAKE(mask, key)                                                        \
 	do {                                                                   \
 		if (pressed & (mask)) {                                        \
-			buttons_pressed &= ~(uint32_t) (mask);                 \
+			uint32_t sr = IrqBlock();                              \
+			pad_menu_edges &= ~(uint32_t) (mask);                  \
+			IrqRestore(sr);                                        \
 			return (key);                                          \
 		}                                                              \
 	} while (0)
