@@ -43,6 +43,13 @@
 #define CONFIG_SETTING_COLUMN 28
 #endif
 
+#ifdef CASIO_LOOPY
+// How often RunMenu() redraws when nothing has changed. Only needed so the
+// title screen's alternation to the high score table still happens; see the
+// comment in RunMenu().
+#define MENU_REFRESH_MS 250
+#endif
+
 static const char menukeys[] = "1234567890ABCDEFGHIJKL";
 
 static void ChangeKeyBinding(const struct menuitem *item)
@@ -404,12 +411,18 @@ static void ShowMenuMessage(const char *msg)
 #endif
 
 static bool ControllerPress(const struct menu *menu, enum menu_action *result,
-                            int *selected)
+                            int *selected, bool *acted)
 {
 	const struct menuitem *i;
 	enum menu_action a;
+	enum menukey key = Vid_ControllerMenuKey();
 
-	switch (Vid_ControllerMenuKey()) {
+	// Anything other than "nothing pressed" changes what should be on
+	// screen: a moved cursor, a toggled setting, a reset message. RunMenu
+	// uses this to decide whether the menu needs redrawing.
+	*acted = key != MENUKEY_NONE;
+
+	switch (key) {
 	case MENUKEY_START:
 		i = &menu->items[*selected];
 		a = i->callback(i);
@@ -462,33 +475,69 @@ enum menu_action RunMenu(const struct menu *menu)
 {
 	enum menu_action result;
 	int selected = 0;
+	bool acted = false;
+#ifdef CASIO_LOOPY
+	bool needs_redraw = true;
+	int last_redraw;
+#endif
 
-	// Clear out any controller presses from before the menu opened.
-	Vid_ControllerMenuKey();
+	// Clear out any controller presses from before the menu opened. Each
+	// call now reports and clears a single button, so drain until nothing
+	// is left; in the common case of nothing pending that is one call.
+	while (Vid_ControllerMenuKey() != MENUKEY_NONE) {
+	}
+
+#ifdef CASIO_LOOPY
+	last_redraw = Timer_GetMS();
+#endif
 
 	for (;;) {
+		int was_selected = selected;
+
+#ifdef CASIO_LOOPY
+		// Redraw only when the screen actually changes.
+		//
+		// Redrawing the whole background costs far more than a field,
+		// and the pad is only sampled around the calls that wait for
+		// vblank. Doing it every iteration therefore left a long
+		// window, in the middle of the redraw, in which a press could
+		// begin and end unseen -- which is why menus dropped inputs.
+		// Skipping it leaves the loop paced by the vblank wait inside
+		// Vid_ControllerMenuKey(), so the pad is sampled every field
+		// and a press is acted on within one.
+		//
+		// The periodic refresh exists for the title screen, which
+		// alternates to the high score table on a timer inside
+		// swtitln() that this code cannot observe. It sits far below
+		// that alternation period while still removing the great
+		// majority of redraws.
+		if (needs_redraw ||
+		    Timer_GetMS() - last_redraw >= MENU_REFRESH_MS) {
+			DrawMenu(menu, selected);
+			needs_redraw = false;
+			last_redraw = Timer_GetMS();
+		}
+#else
 		DrawMenu(menu, selected);
+#endif
 
 		if (ctlbreak()) {
 			swend(NULL, false);
 		}
 
 		if (!MenuKeypress(menu, &result) ||
-		    !ControllerPress(menu, &result, &selected)) {
+		    !ControllerPress(menu, &result, &selected, &acted)) {
 			return result;
 		}
 
-#ifndef CASIO_LOOPY
+#ifdef CASIO_LOOPY
+		if (acted || selected != was_selected) {
+			needs_redraw = true;
+		}
+#else
+		(void) was_selected;
 		// Wait for a keypress:
 		Timer_Sleep(50);
-#else
-		// No explicit sleep here. DrawMenu() and
-		// Vid_ControllerMenuKey() each wait for vblank, which paces
-		// this loop at 30Hz by itself. Upstream sleeps 50ms to avoid
-		// spinning a CPU core, which is not a concern on a console
-		// where nothing else runs -- and it costs three more fields
-		// per iteration, which is what held the menus to 12fps while
-		// the game itself renders comfortably faster.
 #endif
 	}
 }

@@ -347,7 +347,6 @@ enum menukey Vid_ControllerMenuKey(void)
 	PollInput();
 
 	pressed = buttons_pressed;
-	buttons_pressed = 0;
 
 	// Menu input must not carry over into the game. A and B select and go
 	// back here, but are also Fire gun and Drop bomb, and the "was
@@ -355,24 +354,26 @@ enum menukey Vid_ControllerMenuKey(void)
 	// game tic and fire on spawn.
 	memset(keysdown, 0, sizeof(keysdown[0]) * NUM_KEYS);
 
-	if (pressed & (GAMEPAD_BTN_A | GAMEPAD_BTN_START)) {
-		return MENUKEY_START;
-	}
-	if (pressed & GAMEPAD_BTN_B) {
-		return MENUKEY_BACK;
-	}
-	if (pressed & GAMEPAD_BTN_UP) {
-		return MENUKEY_UP;
-	}
-	if (pressed & GAMEPAD_BTN_DOWN) {
-		return MENUKEY_DOWN;
-	}
-	if (pressed & GAMEPAD_BTN_C) {
-		return MENUKEY_C;
-	}
-	if (pressed & GAMEPAD_BTN_D) {
-		return MENUKEY_D;
-	}
+	// Clear only the button being reported, so a second one pressed in the
+	// same window survives to the next call instead of being thrown away
+	// with the rest of the mask.
+#define TAKE(mask, key)                                                        \
+	do {                                                                   \
+		if (pressed & (mask)) {                                        \
+			buttons_pressed &= ~(uint32_t) (mask);                 \
+			return (key);                                          \
+		}                                                              \
+	} while (0)
+
+	TAKE(GAMEPAD_BTN_A | GAMEPAD_BTN_START, MENUKEY_START);
+	TAKE(GAMEPAD_BTN_B, MENUKEY_BACK);
+	TAKE(GAMEPAD_BTN_UP, MENUKEY_UP);
+	TAKE(GAMEPAD_BTN_DOWN, MENUKEY_DOWN);
+	TAKE(GAMEPAD_BTN_C, MENUKEY_C);
+	TAKE(GAMEPAD_BTN_D, MENUKEY_D);
+
+#undef TAKE
+
 	return MENUKEY_NONE;
 }
 
