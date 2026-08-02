@@ -75,6 +75,15 @@ SHOWFPS ?= 0
 ifeq ($(SHOWFPS),1)
 CFLAGS += -DLP_SHOW_FPS
 endif
+# Benchmark build: remove the 10Hz pacing so the counter reports the rate the
+# hardware actually sustains. Implies SHOWFPS, since the number is the point.
+# The game runs far too fast to play in this mode -- it is a measurement, not
+# a speed setting. Note the frame rate is still bounded at the 60Hz field rate
+# because Vid_Update() waits for vblank; see platform/lp_video.c.
+UNCAPPED ?= 0
+ifeq ($(UNCAPPED),1)
+CFLAGS += -DLP_UNCAPPED -DLP_SHOW_FPS
+endif
 
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
 SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)

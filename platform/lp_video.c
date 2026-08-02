@@ -169,11 +169,19 @@ static void PollInput(void)
 // Counts presented frames. swdisp() ends with exactly one Vid_Update() per
 // game tic, so this is the achieved tic rate.
 //
-// Read it as "is the hardware keeping up", not "how fast can it go": Sopwith
-// paces itself to FPS (10) tics per second, so 10.0 is the target and the
-// ceiling. Anything below means a frame's work is overrunning its 100ms slot.
+// In a normal build, read it as "is the hardware keeping up", not "how fast
+// can it go": Sopwith paces itself to FPS (10) tics per second, so 10.0 is the
+// target and the ceiling. Anything below means a frame's work is overrunning
+// its 100ms slot.
 //
-// Built only with `make SHOWFPS=1`.
+// `make UNCAPPED=1` removes that pacing so the figure becomes the rate the
+// hardware actually sustains. Even then it is bounded at the 60Hz field rate,
+// because Vid_Update() waits for vblank once per frame -- and it has to, since
+// that vblank wait is also what advances the clock this counter measures
+// against. So a reading of 60.0 means "at least 6x the target, vsync-bound",
+// not a measured ceiling.
+//
+// Built only with `make SHOWFPS=1` or `make UNCAPPED=1`.
 // --------------------------------------------------------------------------
 
 #ifdef LP_SHOW_FPS
