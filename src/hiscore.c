@@ -33,7 +33,9 @@
 #include "video.h"
 
 #ifdef CASIO_LOOPY
+#include "lp_print.h"
 #include "lp_save.h"
+#include "swgrpha.h"
 #endif
 
 #define HISCORE_FILENAME "hiscores.txt"
@@ -553,6 +555,325 @@ static void ShowNewEntry(int idx)
 
 	Vid_Update();
 	Timer_Sleep(3000);
+}
+
+// --------------------------------------------------------------------------
+// Sticker printing: R on the title menu opens a chooser over the table, A
+// previews the selected entry's sticker, A again prints it on the Loopy's
+// seal printer. See platform/lp_print.c for the print call itself.
+// --------------------------------------------------------------------------
+
+// The print buffer holds palette-slot bytes, one per dot of the printer's
+// fixed 256x241 window; the platform resolves them to colours exactly as the
+// screen resolves framebuffer bytes (LP_PrintPalette).
+static uint8_t print_slots[LP_PRINT_W * LP_PRINT_H];
+
+// The drawing window is the game's 256x200 screen, centred in the taller
+// print window; the bands above and below stay background.
+#define PRINT_BIAS ((LP_PRINT_H - SCR_HGHT) / 2)
+
+// The strip of terrain the title screen shows: a descent on the left into a
+// flat valley, rising to a 75-high plateau on the right (its surface is at
+// top-based screen row 124). The title's ox stands on that plateau, so its
+// spot carries over to the sticker.
+#define PRINT_GROUND (original_ground + 507)
+
+// Element scales. The terrain stays at native resolution -- the landscape is
+// the one element that reads fine small -- while the actors, text and
+// decorations are enlarged to be legible on a 40x30mm seal. The initials get
+// one step more as the sticker's headline.
+#define PRINT_SCALE      2
+#define PRINT_NAME_SCALE 3
+
+// Draw a symbol with each pixel enlarged to a scale x scale block. Symbol
+// data is one byte per pixel already, so this is a plain nearest-neighbour
+// blit. Unlike Vid_DispSymbol this writes rather than XORs -- the sticker
+// composes onto known black -- and ytop is a top-based screen row. The
+// bounds guard is cheap insurance: Vid_PlotPixel does not clip.
+static void DrawSymbolScaled(int x, int ytop, const sopsym_t *sym, int scale)
+{
+	int sx, sy, dx, dy;
+
+	for (sy = 0; sy < sym->h; ++sy) {
+		for (sx = 0; sx < sym->w; ++sx) {
+			int c = sym->data[sy * sym->w + sx];
+			int px, py;
+
+			if (c == 0) {
+				continue;
+			}
+			for (dy = 0; dy < scale; ++dy) {
+				for (dx = 0; dx < scale; ++dx) {
+					px = x + sx * scale + dx;
+					py = ytop + sy * scale + dy;
+					if (px < 0 || px >= SCR_WDTH ||
+					    py < 0 || py >= SCR_HGHT) {
+						continue;
+					}
+					Vid_PlotPixel(px, SCR_HGHT - 1 - py, c);
+				}
+			}
+		}
+	}
+}
+
+// Compose the sticker for one entry into print_slots. All the drawing
+// primitives work through vid_vram/vid_pitch, so pointing vid_vram at the
+// print buffer (biased so game y=199 lands PRINT_BIAS rows down) reuses
+// them unchanged; vid_pitch is already 256, the print stride. Nothing else
+// reads vid_vram until it is restored -- no Vid_Update() in here.
+static void ComposeSticker(const struct high_score *hs)
+{
+	uint8_t *saved_vram = vid_vram;
+	char buf[16];
+	int len, m, x, pitch;
+
+	memset(print_slots, 0, sizeof(print_slots));
+	vid_vram = print_slots + PRINT_BIAS * LP_PRINT_W;
+
+	// Initials as the headline, the score centred below. An empty name (a
+	// declined entry) simply prints nothing there. Rows below are
+	// top-based screen rows; the print window adds PRINT_BIAS on top.
+	swcolor(3);
+	len = (int) strlen(hs->name);
+	if (len > 0) {
+		swputs_scaled((LP_PRINT_W - len * 8 * PRINT_NAME_SCALE) / 2, 12,
+		              hs->name, PRINT_NAME_SCALE);
+	}
+	snprintf(buf, sizeof(buf), "%d", hs->score.score);
+	swputs_scaled((LP_PRINT_W - (int) strlen(buf) * 8 * PRINT_SCALE) / 2,
+	              44, buf, PRINT_SCALE);
+
+	// Medals at full height -- the table crops them into an 8px row, but
+	// the sticker has room for all 12 -- then the ribbons in a row below.
+	// Pitch: the 8px glyph scaled up, plus a 4px gap.
+	pitch = 8 * PRINT_SCALE + 4;
+	if (hs->score.medals_nr > 0) {
+		x = (LP_PRINT_W - (hs->score.medals_nr * pitch - 4)) / 2;
+		for (m = 0; m < hs->score.medals_nr; ++m) {
+			DrawSymbolScaled(x + m * pitch, 100,
+			                 &symbol_medal[hs->score.medals[m]].sym[0],
+			                 PRINT_SCALE);
+		}
+	}
+	if (hs->score.ribbons_nr > 0) {
+		x = (LP_PRINT_W - (hs->score.ribbons_nr * pitch - 4)) / 2;
+		for (m = 0; m < hs->score.ribbons_nr; ++m) {
+			DrawSymbolScaled(x + m * pitch, 128,
+			                 &symbol_ribbon[hs->score.ribbons[m]].sym[0],
+			                 PRINT_SCALE);
+		}
+	}
+
+	// The scene: the player's plane flying in from the left, the ox
+	// watching it come from its plateau on the right (sym[6] is the
+	// horizontal mirror -- the ox faces right as drawn; its bottom row
+	// sits on the plateau surface at screen row 124), and the title
+	// screen's terrain as a white line along the bottom, kept at native
+	// resolution for the full 256-column panorama.
+	// symbol_plane[1] is the plane pitched one step into a climb -- picked
+	// by eye from all 32 variants; livelier than the level sym[0].
+	DrawSymbolScaled(24, 70, &symbol_plane[1].sym[0], PRINT_SCALE);
+	DrawSymbolScaled(204, 92, &symbol_ox[0].sym[6], PRINT_SCALE);
+	swground(PRINT_GROUND, 0, LP_PRINT_W, GROUND_RENDER_LINE);
+
+	vid_vram = saved_vram;
+}
+
+// Blit the composed sticker's visible window to the screen and put the given
+// prompt (or status) line on the bottom text row -- on the framebuffer only,
+// so it can never reach the sticker.
+static void ShowStickerFrame(const char *prompt, int color)
+{
+	memcpy(vid_vram, print_slots + PRINT_BIAS * LP_PRINT_W,
+	       SCR_HGHT * SCR_WDTH);
+	swcolor(color);
+	swposcur((32 - (int) UTF8_Strlen(prompt)) / 2, 24);
+	swputs((char *) prompt);
+	Vid_Update();
+}
+
+// Hold a status line on screen long enough to read (the ShowMenuMessage
+// pattern; that one is menu-layout specific, this one sits on the preview).
+// The speaker is silenced first: nothing pumps the tune while Timer_Sleep
+// waits out the hold, and a tone left playing repeats its last note the
+// whole time. The next swsndupdate() picks the tune back up.
+static void StickerMessage(const char *msg)
+{
+	soundoff();
+	ShowStickerFrame(msg, 2);
+	Timer_Sleep(1500);
+}
+
+// The chooser: the TOP PILOTS table with one row picked out. Always a full
+// fresh redraw -- the medals go through Vid_DispSymbol(), which draws by
+// XOR, so repainting a single row would erase them (see ShowNewEntry).
+static void DrawPrintChooser(int sel)
+{
+	int i;
+
+	Vid_ClearBuf();
+
+	swcolor(2);
+	swposcur(TABLE_X + 3, TABLE_Y);
+	swputs("TOP PILOTS");
+
+	for (i = MAX_HIGH_SCORES - 1; i >= 0; i--) {
+		swcolor(i == sel ? 1 : 3);
+		DrawHighScore(&high_scores[i], TABLE_X, TABLE_Y + 2 + i);
+	}
+
+	// Arrow beside the selected row, in the same colour as the highlight.
+	// UTF-8 so swputs maps it to the CP437 glyph -- a raw \x1a byte maps
+	// to nothing.
+	swcolor(1);
+	swposcur(TABLE_X - 2, TABLE_Y + 2 + sel);
+	swputs("→");
+
+	swcolor(1);
+	swposcur(2, 20);
+	swputs("Up/Down - Choose Pilot");
+	swposcur(2, 21);
+	swputs("A - Preview Sticker");
+	swposcur(2, 22);
+	swputs("B - Back");
+}
+
+// Pick an entry to print, or -1 to back out. Any row is selectable, empty
+// ones included -- a plain terrain sticker is a valid print.
+static int ChoosePrintEntry(void)
+{
+	int sel = 0, shown_sel = -1;
+
+	for (;;) {
+		if (sel != shown_sel) {
+			DrawPrintChooser(sel);
+			Vid_Update();
+			shown_sel = sel;
+		}
+
+		// The title tune is still playing, so keep feeding it (RunMenu
+		// does the same; PickName runs after the sound is off).
+		swsndupdate();
+
+		switch (Vid_ControllerMenuKey()) {
+		case MENUKEY_UP:
+			if (sel > 0) {
+				--sel;
+			}
+			break;
+
+		case MENUKEY_DOWN:
+			if (sel < MAX_HIGH_SCORES - 1) {
+				++sel;
+			}
+			break;
+
+		case MENUKEY_START:
+			return sel;
+
+		case MENUKEY_BACK:
+			return -1;
+
+		default:
+			break;
+		}
+	}
+}
+
+// Preview the sticker and, on confirmation, print it. Returns true to leave
+// the whole flow (printed), false to reopen the chooser.
+static bool PreviewAndPrint(const struct high_score *hs)
+{
+	int seal, status;
+
+	ComposeSticker(hs);
+	ShowStickerFrame("A - Print   B - Back", 1);
+
+	for (;;) {
+		swsndupdate();
+
+		switch (Vid_ControllerMenuKey()) {
+		case MENUKEY_BACK:
+			return false;
+
+		case MENUKEY_START:
+			// Ask the cassette sensor before committing. Type 2 is
+			// unassigned in the BIOS's answer space; anything not
+			// known-absent and not the VHS cassette may try, and
+			// the print call itself is the final authority.
+			seal = LP_PrintSealType();
+			if (seal == 0) {
+				StickerMessage("NO SEAL CASSETTE");
+			} else if (seal == 3) {
+				StickerMessage("WRONG CASSETTE - NEEDS XS-11");
+			} else {
+				// Silence the speaker for the print: the
+				// blocking BIOS call stops the tune's
+				// sequencer but not the ISR sounding its
+				// current note, which otherwise repeats for
+				// the whole print (hardware-observed). The
+				// next swsndupdate() after the print resumes
+				// the tune where it paused.
+				soundoff();
+
+				// Present the frame the player stares at for
+				// the whole blocking print before making the
+				// call.
+				ShowStickerFrame("PRINTING...", 2);
+				status = LP_PrintSticker(print_slots);
+
+				switch (status) {
+				case 0:
+					StickerMessage("STICKER PRINTED");
+					return true;
+				case 2:
+					StickerMessage("NO SEAL CASSETTE");
+					break;
+				case 3:
+					StickerMessage("PRINT CANCELLED");
+					break;
+				case 4:
+					StickerMessage("SEAL CASSETTE JAM");
+					break;
+				case 5:
+					StickerMessage("PRINTER TOO HOT");
+					break;
+				default:
+					StickerMessage("PRINT FAILED");
+					break;
+				}
+			}
+			// Back to the prompt for a retry or a back-out.
+			ShowStickerFrame("A - Print   B - Back", 1);
+			break;
+
+		default:
+			break;
+		}
+	}
+}
+
+void PrintHighScoreFlow(void)
+{
+	int idx;
+
+	for (;;) {
+		idx = ChoosePrintEntry();
+		if (idx < 0) {
+			break;
+		}
+		if (PreviewAndPrint(&high_scores[idx])) {
+			break;
+		}
+	}
+
+	// Drain any presses banked while the flow held the pad -- including the
+	// edge the controller re-arm after a print can manufacture out of a
+	// button that was still down -- so the title menu does not act on them
+	// (the same drain RunMenu does when a menu opens).
+	while (Vid_ControllerMenuKey() != MENUKEY_NONE) {
+	}
 }
 
 #endif /* CASIO_LOOPY */

@@ -32,6 +32,11 @@ uint32_t LP_ClockTicks(void);
 // resolution of every measurement taken through LP_ClockTicks().
 #define LP_CLOCK_TICK_MS 2
 
+// Restart the tick channel after a BIOS print, keeping the tick count. The
+// print is known to stop the free-running ITU2 counter on hardware; ITU1 was
+// observed to survive, so this is defensive. See lp_print.c.
+void LP_ClockRearm(void);
+
 // ITU4 compare-match handler. Referenced by the vector table in boot/.
 void LP_ClockISR(void);
 

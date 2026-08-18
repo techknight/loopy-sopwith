@@ -17,6 +17,7 @@ below must be preserved.
 | --- | --- | --- |
 | `src/` | [fragglet/sdl-sopwith](https://github.com/fragglet/sdl-sopwith), version 2.9.0 | GPLv2+ |
 | `boot/`, `include/`, `tools/`, `platform/serial.c` | [kasamikona/loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template) | zlib |
+| `platform/lp_print.c`, `platform/lp_print.h` | Ported from LoopyManiac's print module, which follows LoopyDOOM's hardware-proven BIOS print sequence | GPLv2+ |
 | `platform/` (everything else) | Written for this port by Derek Quenneville | GPLv2+ |
 
 ## The Loopy port
@@ -26,6 +27,10 @@ Copyright (C) 2026 Derek Quenneville \<techknight@techknight.com\>
 The files under `platform/` (other than `serial.c`) were written for this port
 and are licensed under the GNU General Public License, version 2 or later, to
 match the work they are combined with.
+
+`platform/lp_print.c` and `platform/lp_print.h` are ported from LoopyManiac's
+print module (GPLv2+, same author), whose BIOS print sequence follows the one
+LoopyDOOM (ThroatyMumbo) proved on hardware.
 
 ## Sopwith
 
@@ -37,7 +42,7 @@ Licensed under the GNU General Public License, version 2 or later. The full
 text is in [COPYING.md](COPYING.md).
 
 Files under `src/` that were changed for this port carry a notice to that
-effect in their header, as GPLv2 section 2(a) requires. Fourteen files are
+effect in their header, as GPLv2 section 2(a) requires. Nineteen files are
 modified; everything else under `src/` is unchanged from upstream 2.9.0.
 
 ## loopy-homebrew-template
@@ -64,5 +69,5 @@ restriction but a request; it is repeated here because it is worth honouring.
 
 Neither the Casio Loopy BIOS nor any commercial Loopy software is included in
 this repository, and none is required to build it. Testing was done with
-[LoopyMSE](https://github.com/partlyhuman/LoopyMSE), which is a separate
+[LoopyMSE](https://github.com/techknight/LoopyMSE), which is a separate
 project and is not distributed here.

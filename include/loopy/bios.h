@@ -48,6 +48,8 @@ extern uint8_t  bios_printDirect(uint8_t*, uint16_t*, uint32_t, UNK_P, UNK_P,  u
 extern uint8_t  bios_print15bpp(uint16_t*, bool);
 extern uint8_t  bios_print8bpp(uint8_t*, uint16_t*, bool);
 extern uint16_t bios_measurePrintTemp(UNK_P);
+// Returns 0 once the print head is warm enough to print.
+extern uint32_t bios_checkPrintTemp(void);
 
 
 /*** Interrupt handlers (use in vector table) ***/

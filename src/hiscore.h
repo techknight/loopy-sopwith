@@ -28,6 +28,10 @@ extern void InitHighScores(void);
 #ifdef CASIO_LOOPY
 // Restore the built-in high score table and save.
 extern void ResetHighScoreTable(void);
+
+// Title-menu sticker print flow: choose a high score entry, preview the
+// sticker, print it on the Loopy's seal printer.
+extern void PrintHighScoreFlow(void);
 #endif
 
 #endif /* #ifndef __HISCORE_H__ */

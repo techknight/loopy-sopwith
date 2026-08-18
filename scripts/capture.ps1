@@ -1,17 +1,18 @@
 # Launch LoopyMSE with a ROM, optionally drive it with the keyboard, and
-# screenshot the emulator window. Useful for checking rendering changes
-# without having to flash a cart.
+# collect the emulator's native F10 screenshots. Useful for checking rendering
+# changes without having to flash a cart.
 #
 # LoopyMSE and the Casio Loopy BIOS are not part of this repository. Point
 # -LoopyMSEPath at your own copy, or set the LOOPYMSE_PATH environment
-# variable. The folder is expected to contain Rupi.exe and the two BIOS files.
+# variable. The folder is expected to contain LoopyMSE.exe
+# (https://github.com/techknight/LoopyMSE) and the two BIOS files.
 #
 # Usage:
 #   ./scripts/capture.ps1 -Rom ..\LoopySopwith.bin -Out title.png
 #   ./scripts/capture.ps1 -Rom ..\LoopySopwith.bin -Keys "ENTER,ENTER,W:3000,LEFT:900" -Shots 3
 #
-# Keys are comma separated, from: ENTER UP DOWN LEFT RIGHT Z X A S Q W
-# (LoopyMSE's defaults: Enter=Start, Z=A, X=B, A=C, S=D, Q=L, W=R).
+# Keys are comma separated, from: ENTER UP DOWN LEFT RIGHT Z X C V Q W
+# (LoopyMSE's defaults: Enter=Start, Z=A, X=B, C=C, V=D, Q=L, W=R).
 # Append ":milliseconds" to hold a key longer, e.g. "RIGHT:2000".
 
 param(
@@ -26,36 +27,41 @@ param(
     # Take a burst of frames instead of one, so motion is visible. Files are
     # named <Out-basename>_1.png, _2.png, ...
     [int]$Shots = 1,
-    [int]$ShotIntervalMs = 700
+    [int]$ShotIntervalMs = 700,
+    # Extra seconds to let the game run after the last key before the
+    # screenshots. The default matches a menu press; a sticker print blocks
+    # the game for ~6 seconds plus its status message, so pass 10 or more
+    # when the key sequence ends in a print confirm.
+    [int]$SettleSeconds = 2
 )
 
-Add-Type -AssemblyName System.Drawing
-
 $sig = @'
-[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-[DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, UIntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint uCode, uint uMapType);
-[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 '@
 if (-not ("Win32Cap" -as [type])) {
     Add-Type -MemberDefinition $sig -Name Win32Cap -Namespace ""
 }
 
-# Resolve the ROM before changing directory, so relative paths work.
+# Resolve the ROM before changing directory, so relative paths work. The
+# emulator writes screenshots and the .sav next to the ROM.
 $romFull = (Resolve-Path -LiteralPath $Rom -ErrorAction Stop).Path
+$romDir = Split-Path $romFull -Parent
 
 if (-not $LoopyMSEPath) { $LoopyMSEPath = Join-Path $PSScriptRoot "..\..\LoopyMSE" }
-if (-not (Test-Path (Join-Path $LoopyMSEPath "Rupi.exe"))) {
-    Write-Error "Rupi.exe not found in '$LoopyMSEPath'. Pass -LoopyMSEPath or set LOOPYMSE_PATH."
+if (-not (Test-Path (Join-Path $LoopyMSEPath "LoopyMSE.exe"))) {
+    Write-Error "LoopyMSE.exe not found in '$LoopyMSEPath'. Pass -LoopyMSEPath or set LOOPYMSE_PATH."
     exit 1
 }
 
 $outDir = Get-Location
 Set-Location $LoopyMSEPath
+$launched = Get-Date
 
-$p = Start-Process -FilePath .\Rupi.exe `
-    -ArgumentList $romFull, $Bios, $SoundBios `
+# -v so the [Serial]/[Timer]/[Video] peripheral logs appear in cap_out.txt;
+# without it only INFO and up is printed.
+$p = Start-Process -FilePath .\LoopyMSE.exe `
+    -ArgumentList "`"$romFull`"", '--bios', "`"$Bios`"", '--sound_bios', "`"$SoundBios`"", '-v' `
     -RedirectStandardOutput cap_out.txt -RedirectStandardError cap_err.txt `
     -PassThru -NoNewWindow
 
@@ -68,6 +74,7 @@ Start-Sleep -Seconds $WaitSeconds
 if ($p.HasExited) {
     Write-Output "EMULATOR EXITED EARLY code=$($p.ExitCode)"
     Get-Content cap_err.txt -ErrorAction SilentlyContinue | Select-Object -First 10
+    Get-Content cap_out.txt -ErrorAction SilentlyContinue | Select-Object -Last 10
     Set-Location $outDir
     exit 1
 }
@@ -79,27 +86,28 @@ if ($h -eq [IntPtr]::Zero) {
     $p.Kill(); Set-Location $outDir; exit 1
 }
 
-[Win32Cap]::SetForegroundWindow($h) | Out-Null
-Start-Sleep -Milliseconds 700
-
-# SDL reads the keyboard from the low-level input queue, which SendKeys does
-# not reach reliably, so synthesise real key events with keybd_event. The game
-# samples the pad once per field, so hold each key long enough to be seen.
+# Keys are posted straight to the emulator window with PostMessage, so the
+# window does not need (or take) keyboard focus -- runs are immune to whoever
+# is typing elsewhere on the machine. SDL reads the scancode out of lParam,
+# so it is filled in from the virtual key. The game samples the pad once per
+# field, so hold each key long enough to be seen.
 $vk = @{
     'ENTER' = 0x0D; 'UP' = 0x26; 'DOWN' = 0x28; 'LEFT' = 0x25; 'RIGHT' = 0x27
-    'Z' = 0x5A; 'X' = 0x58; 'A' = 0x41; 'S' = 0x53; 'Q' = 0x51; 'W' = 0x57
+    'Z' = 0x5A; 'X' = 0x58; 'C' = 0x43; 'V' = 0x56; 'Q' = 0x51; 'W' = 0x57
 }
-$KEYEVENTF_KEYUP = 0x2
-$KEYEVENTF_EXTENDEDKEY = 0x1
+$WM_KEYDOWN = 0x100
+$WM_KEYUP = 0x101
 
 function Send-Key([int]$code, [int]$holdMs) {
     $scan = [Win32Cap]::MapVirtualKey([uint32]$code, 0)
-    # Arrow keys need the extended-key flag.
+    # Arrow keys carry the extended-key bit.
     $ext = 0
-    if ($code -in 0x25, 0x26, 0x27, 0x28) { $ext = $KEYEVENTF_EXTENDEDKEY }
-    [Win32Cap]::keybd_event([byte]$code, [byte]$scan, [uint32]$ext, [UIntPtr]::Zero)
+    if ($code -in 0x25, 0x26, 0x27, 0x28) { $ext = 1 }
+    $lpDown = [IntPtr] (1 -bor ($scan -shl 16) -bor ($ext -shl 24))
+    $lpUp = [IntPtr] (1 -bor ($scan -shl 16) -bor ($ext -shl 24) -bor 0xC0000000)
+    [Win32Cap]::PostMessage($h, $WM_KEYDOWN, [UIntPtr][uint32]$code, $lpDown) | Out-Null
     Start-Sleep -Milliseconds $holdMs
-    [Win32Cap]::keybd_event([byte]$code, [byte]$scan, [uint32]($ext -bor $KEYEVENTF_KEYUP), [UIntPtr]::Zero)
+    [Win32Cap]::PostMessage($h, $WM_KEYUP, [UIntPtr][uint32]$code, $lpUp) | Out-Null
     Start-Sleep -Milliseconds 250
 }
 
@@ -114,30 +122,40 @@ if ($Keys -ne "") {
             Write-Output "unknown key: $name"
         }
     }
-    Start-Sleep -Seconds 2
 }
+Start-Sleep -Seconds $SettleSeconds
 
-$r = New-Object Win32Cap+RECT
-[Win32Cap]::GetWindowRect($h, [ref]$r) | Out-Null
-$w = $r.Right - $r.Left
-$ht = $r.Bottom - $r.Top
-Write-Output "window ${w}x${ht} at $($r.Left),$($r.Top)"
+# F10 makes the emulator write an exact-pixel PNG of the raw video buffer
+# next to the ROM (loopymse_<timestamp>_<n>.png). With correct_aspect_ratio
+# enabled in loopymse.ini each press writes a second, aspect-corrected PNG.
+for ($s = 1; $s -le $Shots; $s++) {
+    Send-Key 0x79 60
+    if ($s -lt $Shots) { Start-Sleep -Milliseconds $ShotIntervalMs }
+}
+Start-Sleep -Milliseconds 500
 
+# Close the window (SDL_QUIT) so the emulator shuts down cleanly and commits
+# the .sav; hard-kill only if it doesn't exit.
+$p.CloseMainWindow() | Out-Null
+if (-not $p.WaitForExit(3000)) { $p.Kill() }
+
+# Collect the screenshots into the requested names.
+$taken = @(Get-ChildItem -Path $romDir -Filter 'loopymse_*.png' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -gt $launched } |
+    Sort-Object LastWriteTime, Name)
 $base = [System.IO.Path]::GetFileNameWithoutExtension($Out)
 $ext = [System.IO.Path]::GetExtension($Out)
 
-for ($s = 1; $s -le $Shots; $s++) {
-    $bmp = New-Object System.Drawing.Bitmap $w, $ht
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.CopyFromScreen($r.Left, $r.Top, 0, 0, $bmp.Size)
-
-    $name = if ($Shots -eq 1) { $Out } else { "${base}_${s}${ext}" }
-    $bmp.Save((Join-Path $outDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
-    $g.Dispose(); $bmp.Dispose()
-    Write-Output "saved $name"
-
-    if ($s -lt $Shots) { Start-Sleep -Milliseconds $ShotIntervalMs }
+if ($taken.Count -eq 0) {
+    Write-Output "NO SCREENSHOTS CAPTURED"
+    Set-Location $outDir
+    exit 1
 }
-
-$p.Kill()
+$i = 1
+foreach ($f in $taken) {
+    $name = if ($Shots -eq 1 -and $taken.Count -eq 1) { $Out } else { "${base}_${i}${ext}" }
+    Move-Item -LiteralPath $f.FullName -Destination (Join-Path $outDir $name) -Force
+    Write-Output "saved $name"
+    $i++
+}
 Set-Location $outDir

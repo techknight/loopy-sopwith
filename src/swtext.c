@@ -8,6 +8,9 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
+// Modified 2026-08 for the Casio Loopy port (loopy-sopwith):
+// adds swputs_scaled(), enlarged text for the sticker printer.
+//
 //
 //        swtext - text processing.. input/output
 //
@@ -173,6 +176,40 @@ static inline void drawchar(int x, int y, int c)
 			}
 
 			m >>= 1;
+		}
+	}
+}
+
+// Draw an ASCII string with each font pixel enlarged to a scale x scale
+// block, in the current text color. x is the left pixel column and ytop the
+// top-based pixel row (drawchar's convention); the cursor-grid layout above
+// is not involved. Written for the sticker printer, where 8px glyphs are too
+// small to read on a seal.
+void swputs_scaled(int x, int ytop, const char *s, int scale)
+{
+	int x2, y2, dx, dy;
+
+	for (; *s; ++s, x += 8 * scale) {
+		const uint8_t *p = font_data + (uint8_t) *s * 8;
+
+		for (y2 = 0; y2 < 8; ++y2) {
+			int m = 0x80;
+
+			for (x2 = 0; x2 < 8; ++x2) {
+				if (p[y2] & m) {
+					for (dy = 0; dy < scale; ++dy) {
+						for (dx = 0; dx < scale; ++dx) {
+							Vid_PlotPixel(
+							    x + x2 * scale + dx,
+							    SCR_HGHT - 1 -
+							        (ytop + y2 * scale +
+							         dy),
+							    cur_color);
+						}
+					}
+				}
+				m >>= 1;
+			}
 		}
 	}
 }

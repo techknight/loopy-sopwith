@@ -28,9 +28,9 @@
 // tests its start bit), so it is off limits. Channel 1 is used instead.
 //
 // Channel 1 rather than one of 2-4 because of the interrupt controller: the
-// ITU0 and ITU1 priorities share IPRC, while 2-4 live in IPRD. LoopyMSE only
-// implements IPRC, so a higher channel cannot be set up under emulation at
-// all. Channel 1 works on both.
+// ITU0 and ITU1 priorities share IPRC, while 2-4 live in IPRD, which older
+// LoopyMSE builds did not implement (current ones do). Channel 1 worked
+// everywhere and is proven on hardware, so it stays.
 //
 // Why an interrupt rather than polling: at F_CPU/8 = 2MHz the 16-bit counter
 // wraps every 32.768ms, and a single frame takes longer than that to draw, so
@@ -59,9 +59,8 @@
 //
 // The tick is also the MIDI transmit clock. At 2ms it is comfortably longer
 // than the 320us it takes SCI1 to shift a byte out, so the handler can emit
-// one byte per tick without ever waiting on TDRE -- which matters because a
-// TDRE poll cannot work under emulation (LoopyMSE's SCI reads return 0) and
-// has no business inside an interrupt handler anyway.
+// one byte per tick without ever waiting on TDRE -- a poll has no business
+// inside an interrupt handler.
 //
 // 500 interrupts a second is around 0.3% of the CPU. The gamepad is
 // deliberately left at the 100Hz it was validated at -- see PAD_DIV.
@@ -123,9 +122,8 @@ void LP_ClockInit(void)
 
 	// TCNT is deliberately not written. The channel is stopped and clears
 	// itself on the first compare match, so at worst the very first tick
-	// is short. It is also the one register LoopyMSE cannot emulate --
-	// it asserts on any 16-bit access -- so touching it would make the
-	// emulator unusable for no real benefit.
+	// is short. LoopyMSE also asserts on 16-bit TCNT reads (writes are
+	// emulated in current builds), so leaving it alone costs nothing.
 
 	(void) ITU_TSR1;
 	ITU_TSR1 = (uint8_t) ~TSR_IMFA;
@@ -137,6 +135,25 @@ void LP_ClockInit(void)
 	// homebrew template does for the BIOS sound interrupt.
 	sys_setInterruptPriority(INT_PRIO_ITU1, 0xF);
 	sys_setInterruptMask(0xE);
+
+	ITU_TSTR |= ITU1_START;
+}
+
+// Restart the tick channel after a BIOS print without touching clock_ticks:
+// Timer_GetMS() continuity keeps the title alternation and blink timing sane.
+// The BIOS print is known to stop the free-running ITU2 counter on hardware
+// (LoopyManiac, 2026-08-17); the interrupting ITU1 used here was observed to
+// survive, so this is a defensive re-arm, same registers as LP_ClockInit.
+void LP_ClockRearm(void)
+{
+	ITU_TSTR &= (uint8_t) ~ITU1_START;
+
+	ITU_TCR1 = TCR_CLEAR_ON_GRA | TCR_CLOCK_DIV8;
+	ITU_GRA1 = (uint16_t) (TICK_COUNTS - 1);
+
+	(void) ITU_TSR1;
+	ITU_TSR1 = (uint8_t) ~TSR_IMFA;
+	ITU_TIER1 = TIER_IMIEA;
 
 	ITU_TSTR |= ITU1_START;
 }

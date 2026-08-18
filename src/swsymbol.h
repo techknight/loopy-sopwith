@@ -8,6 +8,9 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
+// Modified 2026-08 for the Casio Loopy port (loopy-sopwith):
+// declares the printer icon (swprintersym), the title-screen print hint.
+//
 //
 // Sprites
 //
@@ -56,6 +59,7 @@ extern symset_t symbol_ribbon[6];                            // swribbonsym
 extern symset_t symbol_balloon[6];                           // swballoonsym
 extern symset_t symbol_powerups[NUM_POWERUP_TYPES];          // swpowerupsym
 extern symset_t symbol_powerup_collected[NUM_POWERUP_TYPES]; // swpowercollsym
+extern symset_t symbol_printer[1];                           // swprintersym
 
 extern sopsym_t symbol_pixel;
 

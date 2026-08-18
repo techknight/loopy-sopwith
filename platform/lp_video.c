@@ -374,6 +374,64 @@ void Vid_Reset(void)
 	// Nothing to do: the display mode never changes.
 }
 
+// --------------------------------------------------------------------------
+// Printer support (see lp_print.c)
+// --------------------------------------------------------------------------
+
+// The printer and the controller scan share the VDP's IO expansion, and
+// neither survives the other touching it mid-flight (hardware-tested on
+// LoopyManiac: a print with the scan live came back with the button image
+// dead). The sampler stops for the whole print and the scan is re-armed
+// after, on every exit path.
+void LP_InputPause(void)
+{
+	pad_ready = false;
+}
+
+void LP_InputRescan(void)
+{
+	uint32_t sr;
+
+	// Re-issue the mode the BIOS scan was started with (Vid_Init above).
+	bios_vdpMode(CONTROL_MODE_GAMEPAD, VIDEO_HEIGHT_224P);
+
+	// Forget everything latched: the stale edges from before the print, and
+	// any presses the player banked against a call that blocks for seconds.
+	//
+	// pad_held is seeded all-ones, not zero: the button that confirmed the
+	// print can still be physically down when a fast (emulated) print
+	// returns, and a zeroed held-image would turn it into a fresh edge on
+	// the next sample -- which the title menu would then act on. Seeding
+	// "everything held" means nothing re-edges until it is really released;
+	// the first sample corrects the image for buttons that are up.
+	sr = IrqBlock();
+	pad_held = ~0u;
+	pad_menu_edges = 0;
+	pad_game_edges = 0;
+	pad_game_ignore = 0;
+	pad_ready = true;
+	IrqRestore(sr);
+}
+
+// The printer's palette: every slot a print-buffer byte can hold, resolved to
+// RGB555 the way the screen resolves it. Sopwith only ever uses slots 0-3;
+// everything else resolves to the background colour, so stray bytes print as
+// background. Native big-endian uint16_t, exactly what bios_print8bpp reads.
+void LP_PrintPalette(uint16_t out[256])
+{
+	int p = conf_video_palette, i;
+
+	if (p < 0 || p >= NUM_PALETTES) {
+		p = 0;
+	}
+	for (i = 0; i < 256; ++i) {
+		out[i] = video_palettes[p].color[0];
+	}
+	for (i = 0; i < 4; ++i) {
+		out[i] = video_palettes[p].color[i];
+	}
+}
+
 #ifdef LP_BLIT_CPU
 
 // Fallback path. The DMA blit below is the one that ships and has since been
@@ -416,8 +474,8 @@ static void BlitInit(void)
 // addresses incrementing -- measured there at about 7.5 MB/s, roughly 3.6x
 // what the CPU copy manages.
 //
-// Bit 2 (interrupt enable) must stay clear: LoopyMSE asserts on a DMA transfer
-// with it set, and asserts are live in the shipped emulator build.
+// Bit 2 (interrupt enable) must stay clear: LoopyMSE (current builds included)
+// asserts on a DMA transfer with it set, and asserts are live in its binaries.
 #define DMAC_CHCR_BLIT 0x5C19
 #define DMAC_CHCR_TE   0x0002 // transfer-end flag
 #define DMA_SPIN_MAX   100000u
@@ -630,6 +688,7 @@ enum menukey Vid_ControllerMenuKey(void)
 	TAKE(GAMEPAD_BTN_DOWN, MENUKEY_DOWN);
 	TAKE(GAMEPAD_BTN_C, MENUKEY_C);
 	TAKE(GAMEPAD_BTN_D, MENUKEY_D);
+	TAKE(GAMEPAD_BTN_RTRIG, MENUKEY_R);
 
 #undef TAKE
 

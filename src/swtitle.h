@@ -8,11 +8,18 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
+// Modified 2026-08 for the Casio Loopy port (loopy-sopwith):
+// exports main_menu so menu key handling can gate the print flow on it.
+//
 
 #ifndef __SWTITLE_H__
 #define __SWTITLE_H__
 
 #include "sw.h"
+
+// The title menu, exported so menu key handling can tell whether it is the
+// menu on screen (cf. options_menu in swconf.h).
+extern const struct menu main_menu;
 
 enum text_align {
 	TEXT_ALIGN_LEFT,

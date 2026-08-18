@@ -485,6 +485,15 @@ static bool ControllerPress(const struct menu *menu, enum menu_action *result,
 			ShowMenuMessage("High score table reset");
 		}
 		return true;
+
+	// R opens the high-score sticker print flow, and only from the title
+	// menu -- it is the gameplay throttle everywhere a game is running,
+	// and no other menu has a use for it.
+	case MENUKEY_R:
+		if (menu == &main_menu) {
+			PrintHighScoreFlow();
+		}
+		return true;
 #endif
 
 	default:

@@ -50,9 +50,10 @@ void serial_begin(int baud) {
 }
 
 void serial_write(char c) {
-	// Bounded wait: with nothing attached to the port (and under emulators
-	// that do not model the SCI at all) TDRE may never assert, and an
-	// unbounded spin here would hang the game on its first debug message.
+	// Bounded wait: TDRE should always assert (real hardware sets it whether
+	// or not anything is listening, and current LoopyMSE models it), but the
+	// bound means a broken or unmodelled port can only drop the character
+	// instead of hanging the game on its first debug message.
 	// Dropping the character is the right trade for a debug channel.
 	unsigned long spin = 0;
 	while(!(SSR0 & 0x80)) {

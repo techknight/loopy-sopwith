@@ -8,6 +8,11 @@ obj/
 # ROM it loads; they are per-user state, not project files.
 *.sav
 
+# LoopyMSE output that lands next to whichever ROM it loads: F10 screenshots
+# and the simulated sticker prints.
+loopymse_*.png
+print_*.png
+
 # Never commit the Casio Loopy BIOS or commercial ROM images. Neither is
 # needed to build this project. These patterns are defensive: this tree once
 # sat alongside a ROM collection, and *.bin above already covers most cases.

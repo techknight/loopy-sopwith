@@ -140,6 +140,16 @@ static struct title_element default_elements[] = {
     {TITLE_SYMBOL, {.sym = {2, 130, 119, &symbol_plane[1].sym[6]}}},
     {TITLE_SYMBOL, {.sym = {2, 23, 108, &symbol_targets[3].sym[0]}}},
     {TITLE_SYMBOL, {.sym = {1, 212, 108, &symbol_ox[0].sym[0]}}},
+    // The sticker-print hint: printer icon in a bordered badge, tucked into
+    // the empty pocket under the ox's plateau. R on the title menu opens
+    // the print flow (see PrintHighScoreFlow in hiscore.c). The badge's R
+    // itself is drawn in swtitln() -- as a TITLE_TEXT element it would only
+    // appear on the text page, and it sits off the text grid anyway.
+    {TITLE_SYMBOL, {.sym = {1, 208, 142, &symbol_printer[0].sym[0]}}},
+    {TITLE_LINE, {.line = {1, 205, 139, 238, 139}}},
+    {TITLE_LINE, {.line = {1, 205, 154, 238, 154}}},
+    {TITLE_LINE, {.line = {1, 205, 139, 205, 154}}},
+    {TITLE_LINE, {.line = {1, 238, 139, 238, 154}}},
     {TITLE_LINE, {.line = {2, 248, 34, 248, 34}}},
     {TITLE_LINE, {.line = {2, 248, 29, 248, 29}}},
     {TITLE_LINE, {.line = {2, 248, 24, 248, 24}}},
@@ -374,6 +384,12 @@ void swtitln(void)
 	}
 
 #ifdef CASIO_LOOPY
+	// The print-hint badge's R, beside the printer icon in the element
+	// table above. Drawn here so it shows on both title pages, and with
+	// swputs_scaled because it sits off the 8-pixel text grid.
+	swcolor(3);
+	swputs_scaled(228, 144, "R", 1);
+
 	swsndupdate();
 #endif
 }
@@ -572,7 +588,7 @@ static const struct menuitem main_menu_items[] = {
     {0, NULL},
 };
 
-static const struct menu main_menu = {
+const struct menu main_menu = {
     TitleScreenBackground,
     NULL,
     main_menu_items,

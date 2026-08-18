@@ -14,6 +14,8 @@
 #ifndef __LP_PLATFORM_H__
 #define __LP_PLATFORM_H__
 
+#include <stdint.h>
+
 // Called by whichever backend code actually waited on vblank, so that the
 // timer's field counter keeps advancing. See lp_timer.c.
 void Timer_CountFrame(void);
@@ -30,6 +32,16 @@ void LP_PadSample(void);
 // which is both the time base for the engine pulse train and the byte clock
 // for SCI1; see lp_sound.c.
 void LP_SoundTick(void);
+
+// Printer support (lp_print.c). The printer and the controller scan share
+// the VDP's IO expansion, so the pad sampler must stop for the whole print
+// and the scan be re-armed after -- see lp_video.c.
+void LP_InputPause(void);
+void LP_InputRescan(void);
+
+// Fill the printer's 256-entry RGB555 palette so print-buffer bytes resolve
+// to colours exactly as the screen resolves framebuffer bytes.
+void LP_PrintPalette(uint16_t out[256]);
 
 // Boot-time checkpoint trace.
 //

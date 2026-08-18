@@ -36,14 +36,12 @@
 // 3 is the only one with a slider of its own (channels 1 and 2 share the
 // other). That decides the allocation below.
 //
-// Transmission is paced by the ITU1 tick rather than by polling TDRE. Polling
-// cannot work under emulation (LoopyMSE's SCI reads always return 0, so TDRE
-// never appears set and an unbounded spin would hang), and it has no place in
-// an interrupt handler regardless. At 2ms the tick is far longer than the
-// 320us a byte takes to shift out, so the handler can simply write one byte
-// per tick and know the previous one has gone. That is also what keeps the
-// emulator alive: it asserts if a byte is written while another is still in
-// flight.
+// Transmission is paced by the ITU1 tick rather than by polling TDRE. A TDRE
+// wait has no place in an interrupt handler, and older LoopyMSE builds never
+// asserted the flag at all (SCI reads returned 0), so tick pacing is what
+// works everywhere. At 2ms the tick is far longer than the 320us a byte takes
+// to shift out, so the handler can simply write one byte per tick and know
+// the previous one has gone.
 //
 // The division of labour follows from that. Speaker_Output() runs in the main
 // line and does all the arithmetic, publishing the result as a single 32-bit
@@ -510,14 +508,9 @@ void Speaker_Init(void)
 	// here, and the handler only ever has notes to deal with afterwards.
 	//
 	// They are queued rather than written straight to the port. Sending
-	// them here would mean waiting on TDRE for each byte, and that wait
-	// cannot work under emulation -- LoopyMSE's SCI reads always return
-	// zero, so a bounded poll always runs to its limit, and the emulator
-	// logs a line for every read it serves. Nine bytes that way came to
-	// some 36,000 lines of log before the game had drawn a frame, which
-	// is slow enough to matter when the emulator has a console attached.
-	// Letting the handler send them costs nothing, needs no poll, and is
-	// the same path every later note takes.
+	// them here would mean waiting on TDRE for each byte; letting the
+	// handler send them costs nothing, needs no poll, and is the same
+	// path every later note takes.
 	for (i = 0; i < NUM_SLOTS; ++i) {
 		QPut((uint8_t) (0xC0 | slot_channel[i]));
 		QPut(SlotVoice(i)->prog);

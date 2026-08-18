@@ -21,7 +21,7 @@
 // Resolution is one ITU tick, LP_CLOCK_TICK_MS (2ms) -- too coarse to time a
 // single frame, which is why spans are accumulated across PROFILE_FRAMES
 // frames and only divided at the end. Reading TCNT for the sub-tick remainder
-// would be finer but LoopyMSE asserts on any 16-bit TCNT access, and a
+// would be finer but LoopyMSE asserts on any 16-bit TCNT read, and a
 // profiler that only runs on hardware is not much use for narrowing down
 // where to look first.
 //

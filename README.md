@@ -9,8 +9,9 @@ hardware and under emulation.
 
 ![Title screen](docs/title.png)
 ![Gameplay](docs/gameplay.png)
+![A printed high-score sticker on the console](docs/sticker.png)
 
-Version 1.3, based on SDL Sopwith 2.9.0.
+Version 1.4, based on SDL Sopwith 2.9.0.
 Ported by Derek Quenneville <techknight@techknight.com>.
 
 ## Controls
@@ -29,6 +30,7 @@ Ported by Derek Quenneville <techknight@techknight.com>.
 
 In menus: Up/Down move the cursor, A or Start selects, B goes back. The
 settings menu adds C to reset all settings and D to reset the high score table.
+On the title menu, R opens sticker printing — see below.
 
 Setting a high score opens a name picker: Up/Down change the letter, A moves to
 the next one and saves after the third, B steps back.
@@ -54,6 +56,27 @@ emulator, expect it to be rougher than the console is.
 
 If you would rather not have it, press **Start** during play.
 
+## Sticker printing
+
+New in 1.4: the Loopy's built-in seal printer can print a high score. Press
+**R** on the title menu (the boxed printer icon on the title screen is the
+reminder), pick a pilot from the TOP PILOTS table with Up/Down and A, and a
+preview of the sticker appears: the pilot's initials and score, their medals
+and ribbons at full size, and the player's plane flying over the title
+screen's own terrain toward the ox. A prints it, B backs out.
+
+Printing takes several seconds, and the console is fully occupied for the
+duration — the screen holds the sticker and the music pauses, resuming when
+the print is done. Standard **XS-11** seal cassettes are supported (the
+four-up XS-14 reports itself as the same type and prints the same image as
+four small stickers). The XS-31 VHS-spine cassette is refused, as are a
+missing cassette, a jam, and an overheated print head, each with its own
+message; nothing is retried without another press of A.
+
+Under LoopyMSE the print comes out as a `print_*.png` next to the ROM instead
+of on paper. On hardware, everything above is confirmed on a real printer and
+real seals.
+
 ## Running
 
 Download the ROMs from the
@@ -68,11 +91,15 @@ Both are 108 KB with the cartridge header checksum applied.
 
 On hardware, the recommended flash cart is the
 [Floopy Drive](https://github.com/partlyhuman/loopycart). For emulation, use
-[LoopyMSE](https://github.com/partlyhuman/LoopyMSE):
+[LoopyMSE](https://github.com/techknight/LoopyMSE):
 
 ```
-Rupi.exe LoopySopwith.bin <bios> <sound-bios>
+LoopyMSE.exe LoopySopwith.bin --bios <bios> --sound_bios <sound-bios>
 ```
+
+The BIOS paths can also be set in `loopymse.ini` next to the executable, and
+`-v` enables the peripheral logging (serial, timers, VDP) that the capture
+harness relies on.
 
 The Casio Loopy BIOS is not included here and is not needed to build.
 
@@ -99,8 +126,9 @@ make WONDERFUL_TOOLCHAIN=$HOME/wonderful    # installed somewhere else
 `platform/lp_platform.h`), which writes marker values to a scratch VDP
 register that emulators log — useful when there is no working display yet.
 
-`scripts/capture.ps1` launches LoopyMSE, optionally drives it with synthesised
-keypresses, and screenshots the result. Point it at your own LoopyMSE install.
+`scripts/capture.ps1` launches LoopyMSE with `-v`, optionally drives it with
+synthesised keypresses, and collects the emulator's native F10 screenshots.
+Point it at your own LoopyMSE install.
 
 ## Layout
 
@@ -180,7 +208,7 @@ Both now go through `Vid_Box`, which is a `memset` per row.
 vblank wait, blit, and the last title-screen redraw. Resolution is one 2 ms ITU
 tick, so spans are accumulated over 64 frames and divided at the end; reading
 `TCNT` for the sub-tick remainder would be finer but LoopyMSE asserts on any
-16-bit `TCNT` access. Note that the blit figure reads as 0.0 ms under
+16-bit `TCNT` read (writes are emulated). Note that the blit figure reads as 0.0 ms under
 emulation — LoopyMSE performs a DMA transfer instantaneously inside the
 register write — and that the emulator does not model the cart ROM fetch
 penalty either. Both numbers only mean something on hardware.
@@ -201,8 +229,9 @@ and the game ran about 1.75x slower than intended — while an on-screen frame
 counter, measured against the same clock, insisted everything was fine.
 
 Channel 1 specifically: ITU0 is the BIOS's, for BGM. Channels 2-4 have their
-interrupt priorities in IPRD, which LoopyMSE does not implement, so they cannot
-be set up under emulation. The 2 ms period is the sound backend's requirement,
+interrupt priorities in IPRD, which older LoopyMSE builds did not implement
+(current ones do), so channel 1 was the only choice that worked everywhere and
+is proven on hardware. The 2 ms period is the sound backend's requirement,
 not the clock's — see below; the gamepad is still sampled at the 100 Hz it was
 tuned for, on every fifth tick.
 

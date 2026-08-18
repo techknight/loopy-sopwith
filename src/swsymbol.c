@@ -8,6 +8,10 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
+// Modified 2026-08 for the Casio Loopy port (loopy-sopwith):
+// adds the printer icon (swprintersym), the title-screen hint for the
+// sticker print feature.
+//
 //
 // Sprites
 //
@@ -1374,6 +1378,24 @@ static void InitSymset(symset_t *s, const char *name, int frame)
 
 // converted symbols:
 
+// The Loopy's seal printer, as a 16x9 icon: a sheet feeding in the top, the
+// body with its ready light, and the printed sticker coming out the front.
+// Used by the title screen as the print-feature hint.
+static const char *swprintersym[] = {
+    // -------------------------------
+    "        # # # # # #             \n"
+    "        # # # # # #             \n"
+    "        # # # # # #             \n"
+    "  - - - - - - - - - - - - - -   \n"
+    "  - - - - - - - - - - - - * -   \n"
+    "  - - - - - - - - - - - - - -   \n"
+    "  - - - - - - - - - - - - - -   \n"
+    "        # # # # # # # #         \n"
+    "        # # # # # # # #         \n",
+};
+
+symset_t symbol_printer[1];                           // swprintersym
+
 symset_t symbol_bomb[2];                              // swbmbsym
 symset_t symbol_targets[NUM_TARGET_TYPES];            // swtrgsym
 symset_t symbol_target_hit[NUM_TARGET_TYPES];         // swhtrsym
@@ -1431,6 +1453,7 @@ void GenerateSymbols(void)
 	SYMSETS_FROM_TEXT(swballoonsym, symbol_balloon);
 	SYMSETS_FROM_TEXT(swpowerupsym, symbol_powerups);
 	SYMSETS_FROM_TEXT(swpowercollsym, symbol_powerup_collected);
+	SYMSETS_FROM_TEXT(swprintersym, symbol_printer);
 }
 
 //
