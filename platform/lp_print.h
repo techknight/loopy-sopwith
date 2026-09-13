@@ -6,8 +6,6 @@
 // This program is distributed in the hope that it will be useful, but WITHOUT
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
-//
-// Ported from LoopyManiac's platform/lp_print.h for loopy-sopwith.
 
 #ifndef __LP_PRINT_H__
 #define __LP_PRINT_H__

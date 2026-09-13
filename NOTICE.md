@@ -17,7 +17,7 @@ below must be preserved.
 | --- | --- | --- |
 | `src/` | [fragglet/sdl-sopwith](https://github.com/fragglet/sdl-sopwith), version 2.9.0 | GPLv2+ |
 | `boot/`, `include/`, `tools/`, `platform/serial.c` | [kasamikona/loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template) | zlib |
-| `platform/lp_print.c`, `platform/lp_print.h` | Ported from LoopyManiac's print module, which follows LoopyDOOM's hardware-proven BIOS print sequence | GPLv2+ |
+| `platform/lp_print.c`, `platform/lp_print.h` | Written for this port; follows the hardware-proven BIOS print sequence from [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM) (ThroatyMumbo) | GPLv2+ |
 | `platform/` (everything else) | Written for this port by Derek Quenneville | GPLv2+ |
 
 ## The Loopy port
@@ -28,9 +28,8 @@ The files under `platform/` (other than `serial.c`) were written for this port
 and are licensed under the GNU General Public License, version 2 or later, to
 match the work they are combined with.
 
-`platform/lp_print.c` and `platform/lp_print.h` are ported from LoopyManiac's
-print module (GPLv2+, same author), whose BIOS print sequence follows the one
-LoopyDOOM (ThroatyMumbo) proved on hardware.
+`platform/lp_print.c` and `platform/lp_print.h` follow the BIOS print sequence
+that LoopyDOOM (ThroatyMumbo, GPLv2+) proved on hardware.
 
 ## Sopwith
 
@@ -69,5 +68,5 @@ restriction but a request; it is repeated here because it is worth honouring.
 
 Neither the Casio Loopy BIOS nor any commercial Loopy software is included in
 this repository, and none is required to build it. Testing was done with
-[LoopyMSE](https://github.com/techknight/LoopyMSE), which is a separate
-project and is not distributed here.
+[LoopyMSE](https://github.com/LoopyMSE/LoopyMSE) by kasami (through a fork),
+which is a separate project and is not distributed here.

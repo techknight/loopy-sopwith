@@ -6,8 +6,6 @@
 // This program is distributed in the hope that it will be useful, but WITHOUT
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 // FITNESS FOR A PARTICULAR PURPOSE.
-//
-// Ported from LoopyManiac's platform/lp_print.c for loopy-sopwith.
 
 //
 // The sticker printer, through the boot BIOS.

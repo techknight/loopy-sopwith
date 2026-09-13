@@ -469,7 +469,7 @@ static void BlitInit(void)
 #else
 
 // SH7021 on-chip DMAC, channel 0. This control word is the hardware-verified
-// present configuration from the sibling LoopyDOOM port -- DE (enable), 16-bit
+// present configuration from LoopyDOOM (ThroatyMumbo) -- DE (enable), 16-bit
 // transfers to match the VDP's 16-bit data bus, burst mode, auto-request, both
 // addresses incrementing -- measured there at about 7.5 MB/s, roughly 3.6x
 // what the CPU copy manages.
