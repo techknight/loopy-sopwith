@@ -3,6 +3,8 @@
 obj/
 *.elf
 *.bin
+# Release builds, No-Intro named (scripts/build.sh with no arguments)
+/release/
 
 # Generated from the newest v* tag (tools/version.py)
 /platform/lp_version.h

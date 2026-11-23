@@ -1,8 +1,12 @@
 # Sopwith for the Casio Loopy
 #
 # Produces:
-#   LoopySopwith.bin             - native big-endian (LoopyMSE, Floopy Drive)
-#   LoopySopwith-byteswapped.bin - byteswapped (mask-ROM / some flashers)
+#   LoopySopwith.bin               - native big-endian (LoopyMSE, Floopy Drive)
+#   LoopySopwith-little-endian.bin - little-endian 16-bit words (MAME)
+#   obj/LoopySopwith.elf           - the same with its debug info
+#
+# scripts/build.sh with no arguments also files the ROMs under release/ by
+# the No-Intro convention.
 #
 # Layout follows the loopy-homebrew-template: boot/ is the SH-1 startup and
 # vector table, src/ is the unmodified-as-possible Sopwith core, and
@@ -21,7 +25,8 @@ ROMSIZE   = 4M
 #
 #   make WONDERFUL_TOOLCHAIN=$HOME/wonderful
 #
-# Also required: python3 (ROM checksum fixer) and dd (byteswapped image).
+# Also required: python3 (ROM checksum fixer, version) and dd (little-endian
+# image).
 WONDERFUL_TOOLCHAIN ?= /opt/wonderful
 TOOLBIN ?= $(WONDERFUL_TOOLCHAIN)/toolchain/gcc-sh-elf/bin/
 PREFIX  ?= sh-elf-
@@ -32,9 +37,9 @@ FIXROM = /usr/bin/env python3 ./tools/fixrom.py
 
 OBJDIR = ./obj
 ROM    = ./LoopySopwith.bin
-ROMSWP = ./LoopySopwith-byteswapped.bin
-# Kept alongside the ROMs; carries the DWARF info for debugging.
-ELF    = ./LoopySopwith.elf
+ROMSWP = ./LoopySopwith-little-endian.bin
+# Carries the DWARF info for debugging; kept in obj/, out of players' way.
+ELF    = $(OBJDIR)/LoopySopwith.elf
 
 LDSCRIPT = ./tools/loopy.ld
 
@@ -51,9 +56,9 @@ INCLUDES = -Iinclude -Iplatform -Isrc
 CFLAGS  = $(OPTIMIZE) -g -gdwarf-4
 CFLAGS += -m1 -mrenesas
 # Emit header dependencies alongside each object. Without these, editing a
-# header rebuilds nothing -- changing PACKAGE_VERSION in platform/config.h
-# left a stale title screen baked into swtitle.o, which is exactly the kind
-# of bug that survives all the way to hardware.
+# header rebuilds nothing -- a version change once left a stale title screen
+# baked into swtitle.o, which is exactly the kind of bug that survives all
+# the way to hardware.
 CFLAGS += -MMD -MP
 CFLAGS += -ffreestanding
 CFLAGS += -falign-functions=4 -ffunction-sections -fdata-sections
@@ -61,10 +66,9 @@ CFLAGS += -fomit-frame-pointer -fno-asynchronous-unwind-tables -fno-unwind-table
 CFLAGS += $(INCLUDES)
 # The game is built for this target only; make that visible to the sources.
 CFLAGS += -DCASIO_LOOPY
+# Changing any of the switches below rebuilds everything: see obj/.flags.
+
 # Boot checkpoint trace via a scratch VDP register; see lp_platform.h.
-#
-# Note: make compares file timestamps, not CFLAGS, so toggling this on its own
-# rebuilds nothing. Run `make clean` when you change it.
 TRACE ?= 0
 ifeq ($(TRACE),1)
 CFLAGS += -DLP_TRACE_BOOT
@@ -72,8 +76,6 @@ endif
 # On-screen frame-time breakdown; see platform/lp_profile.c. Off by default --
 # it costs a text line and a handful of clock reads per frame, and the numbers
 # only mean anything on real hardware anyway.
-#
-# Same timestamp caveat as TRACE: run `make clean` when you change it.
 PROFILE ?= 0
 ifeq ($(PROFILE),1)
 CFLAGS += -DLP_PROFILE
@@ -83,8 +85,6 @@ endif
 # but a burst stalls the CPU, so the DMAC is the first thing to suspect if
 # sound or input ever go wrong. This is the escape hatch: build with it and see
 # whether the symptom goes away.
-#
-# Same timestamp caveat as TRACE: run `make clean` when you change it.
 LP_BLIT_CPU ?= 0
 ifeq ($(LP_BLIT_CPU),1)
 CFLAGS += -DLP_BLIT_CPU
@@ -94,9 +94,6 @@ endif
 # options menu can be replaced from here without editing the source, e.g.
 #
 #   make SNDDEFS='-DLPSND_TONE_VOICE=1 -DLPSND_PULSE_VOICE=3'
-#
-# Same caveat as TRACE: make compares timestamps and not CFLAGS, so touch
-# platform/lp_sound.c (or run `make clean`) when you change this.
 SNDDEFS ?=
 CFLAGS  += $(SNDDEFS)
 # The Sticker Shock splash at power-on (platform/lp_splash.c). SPLASH=0 leaves
@@ -105,6 +102,19 @@ SPLASH ?= 1
 ifeq ($(SPLASH),0)
 CFLAGS += -DLP_NO_SPLASH
 endif
+
+# make compares timestamps, not flags, so a switch changed on its own would
+# rebuild nothing -- and scripts/build.sh keeps obj/ between runs, so a
+# PROFILE=1 object would quietly survive into the next ordinary ROM. The set
+# of switches is stamped into a sentinel every object depends on; its
+# timestamp moves only when the set changes.
+.DEFAULT_GOAL := all
+FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) TRACE=$(TRACE) PROFILE=$(PROFILE) LP_BLIT_CPU=$(LP_BLIT_CPU) SPLASH=$(SPLASH) SNDDEFS=$(SNDDEFS)
+.PHONY: force
+force:
+$(OBJDIR)/.flags: force
+	@mkdir -p $(OBJDIR)
+	@printf '%s\n' '$(FLAGSIG)' | cmp -s - $@ 2>/dev/null || printf '%s\n' '$(FLAGSIG)' > $@
 
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
 SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)
@@ -144,22 +154,25 @@ rom: $(ROM) $(ROMSWP)
 # The header must exist before anything that includes it is compiled.
 $(OBJS): $(GEN_VERSION)
 
-$(ELF): $(OBJS)
-	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
+# The linker scripts decide the layout, so an edit to one has to relink; so do
+# the sizes, which only the link sees.
+$(ELF): $(OBJS) $(wildcard tools/*.ld) $(OBJDIR)/.flags
+	$(CC) $(LDFLAGS) $(OBJS) $(LIBS) -o $@
 
 $(ROM): $(ELF)
 	$(OBJ) -O binary $< $@
 	$(FIXROM) $@
 
-# Byteswapped variant for tooling that expects 16-bit word-swapped images.
+# The little-endian image MAME takes: each 16-bit word's two bytes swapped
+# (the cartridge bus is 16 bits wide).
 $(ROMSWP): $(ROM)
 	dd if=$< of=$@ conv=swab status=none
 
-$(OBJDIR)/%.o: %.s
+$(OBJDIR)/%.o: %.s $(OBJDIR)/.flags
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJDIR)/%.o: %.c
+$(OBJDIR)/%.o: %.c $(OBJDIR)/.flags
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
