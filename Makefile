@@ -115,11 +115,28 @@ LIBS = -lc
 # this toolchain's default picolibc printf silently drops %s and field widths.
 # See that file for details. picolibc still supplies string/memory and malloc.
 
-.PHONY: all clean rom dump
+# The version: the newest v* tag in the git history, by tools/version.py,
+# which rewrites the header only when the text changes. `make gen` refreshes
+# it every time, in the source tree where .git is; the file rule is for a
+# build that starts without one.
+GEN_VERSION = platform/lp_version.h
+
+.PHONY: all clean rom dump gen version
 
 all: rom
 
+version:
+	python3 tools/version.py $(GEN_VERSION)
+
+$(GEN_VERSION):
+	python3 tools/version.py $@
+
+gen: version
+
 rom: $(ROM) $(ROMSWP)
+
+# The header must exist before anything that includes it is compiled.
+$(OBJS): $(GEN_VERSION)
 
 $(ELF): $(OBJS)
 	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@

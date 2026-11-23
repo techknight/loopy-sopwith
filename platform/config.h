@@ -18,11 +18,16 @@
 #ifndef __CONFIG_H__
 #define __CONFIG_H__
 
-// The Loopy port is versioned independently of upstream SDL Sopwith.
+// The Loopy port is versioned independently of upstream SDL Sopwith. Its
+// version is the newest v* tag in the git history: tools/version.py writes it
+// into lp_version.h (generated, never committed), and the title screen shows
+// it without the "v". Tag a release; there is nothing to edit here.
 // SOPWITH_BASE_VERSION records which upstream release the src/ tree came from;
 // keep it accurate when rebasing, as it is the port's statement of provenance.
+#include "lp_version.h"
+
 #define PACKAGE_NAME         "Sopwith"
-#define PACKAGE_VERSION      "1.4"
+#define PACKAGE_VERSION      LP_VERSION_NUMBER
 #define SOPWITH_BASE_VERSION "2.9.0"
 
 #define PACKAGE_STRING                                                         \

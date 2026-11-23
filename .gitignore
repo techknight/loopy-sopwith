@@ -4,6 +4,9 @@ obj/
 *.elf
 *.bin
 
+# Generated from the newest v* tag (tools/version.py)
+/platform/lp_version.h
+
 # Cartridge save RAM images. LoopyMSE writes one of these next to whichever
 # ROM it loads; they are per-user state, not project files.
 *.sav
