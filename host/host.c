@@ -15,7 +15,8 @@
 //
 //   sopwithhost verify              the ROM's run must win its level, twice
 //                                   over (the ROM plays it on a loop)
-//   sopwithhost solve OUT_H         find a run that wins with no plane lost,
+//   sopwithhost solve OUT_H         find a run that wins the level, losing a
+//                                   plane only where nothing else will do,
 //                                   and write it (lp_autoplay_run.h)
 //   sopwithhost sweep [runs [seed]] the pilot alone against other runs, each
 //                                   from its own explosion seed and takeoff
@@ -115,9 +116,11 @@ static void Tally(int cause, const char *mode)
 // pilot with checkpoints -- a fork() every SOLVE_STEP tics, the child playing
 // on while the parent waits, so a checkpoint is the whole game, exactly --
 // and a plane lost is a dead end: its checkpoint tries the stretch again with
-// the pilot's flaps nudged at random for SOLVE_SPAN tics, and after
-// SOLVE_TRIES failures gives up in turn, so the one before it tries again.
-// The first run to win the level writes its nudges out as the run.
+// the pilot's flaps nudged at random for SOLVE_SPAN tics (on the runway, an
+// earlier takeoff), and after SOLVE_TRIES failures gives up in turn, so one
+// before it tries again (now and then one further back: see Checkpoint). A
+// loss is let through only after SOLVE_LOSS_AFTER failures, SOLVE_LOSSES in
+// all. The first run to win the level writes its nudges out as the run.
 // ---------------------------------------------------------------------------
 
 #define SOLVE_STEP   30
