@@ -25,6 +25,8 @@
 //                                   serial port, to compare with LoopyMSE's
 //   -r FILE                         the run in FILE (a solver's output, or
 //                                   obj/solve_best.h) for the one built in
+//   -m TICS                         solve: the run must win inside TICS
+//                                   (default SOLVE_TICS, 25 minutes)
 //   -t N[:M]                        every tic's plane and buttons, to tic N
 //
 // Exits 0 when every run won (solve: when it found one).
@@ -144,6 +146,12 @@ static void Tally(int cause, const char *mode)
 
 static bool solving;
 static const char *solve_out;
+static int solve_tics = SOLVE_TICS; // -m: the run must win inside this
+static int solve_landings = 1000;   // -L: ... landing no more than this
+static int solve_stall = SOLVE_STALL; // -S: ... nor going this long without
+                                      // bringing a target down
+static int landings;
+static bool was_home = true;
 static int noise_from, noise_until;
 static uint32_t noise;
 static int last_checkpoint = -1;
@@ -307,6 +315,12 @@ static void SolveWatch(OBJECTS *me, int left)
 		left_before = left;
 		progress_tic = countmove;
 	}
+	// A plane back on the runway that is not the next one after a loss has
+	// landed: -L allows only so many.
+	if (me->ob_athome && !was_home && !losing && ++landings > solve_landings) {
+		_exit(SOLVE_FAIL + 1);
+	}
+	was_home = me->ob_athome;
 	if (me->ob_state == FALLING || me->ob_state == CRASHED) {
 		if (!losing) {
 			if (!accept_loss || me->ob_crashcnt >= SOLVE_LOSSES) {
@@ -317,8 +331,8 @@ static void SolveWatch(OBJECTS *me, int left)
 	} else if (losing && me->ob_athome) {
 		losing = false; // the next plane is on the runway
 	}
-	if (me->ob_endsts == LOSER || countmove > SOLVE_TICS ||
-	    countmove - progress_tic > SOLVE_STALL) {
+	if (me->ob_endsts == LOSER || countmove > solve_tics ||
+	    countmove - progress_tic > solve_stall) {
 		_exit(SOLVE_FAIL + 1);
 	}
 	if (countmove > shared[1]) {
@@ -447,10 +461,11 @@ static void Watch(void)
 			}
 		}
 		printf("    %5d x %4d y %3d gnd %3d ang %2d spd %d acc %d or %d "
-		       "st %d home %d keys %-5s %-11s",
+		       "st %d home %d keys %-5s %-11s goal %4d",
 		       countmove, me->ob_x, me->ob_y, (int) ground[me->ob_x + 8],
 		       me->ob_angle, me->ob_speed, me->ob_accel, me->ob_orient,
-		       me->ob_state, me->ob_athome, k, lp_autoplay_mode);
+		       me->ob_state, me->ob_athome, k, lp_autoplay_mode,
+		       lp_autoplay_goal_x);
 		if (en != NULL) {
 			printf(" | enemy x %4d y %3d ang %2d or %d st %d%s", en->ob_x,
 			       en->ob_y, en->ob_angle, en->ob_orient, en->ob_state,
@@ -839,7 +854,8 @@ int LP_PrintSticker(const uint8_t *slots)
 static void Usage(void)
 {
 	fprintf(stderr, "usage: sopwithhost [-v] [-t tics] verify\n"
-	                "       sopwithhost [-v] solve OUT_H\n"
+	                "       sopwithhost [-v] [-m tics] [-L landings] "
+	                "[-S stall] solve OUT_H\n"
 	                "       sopwithhost [-v] [-t tics] sweep [runs [seed]]\n");
 	exit(2);
 }
@@ -856,6 +872,12 @@ int main(int argc, char *argv[])
 			compact = true;
 		} else if (!strcmp(argv[i], "-r") && i + 1 < argc) {
 			LoadRun(argv[++i]);
+		} else if (!strcmp(argv[i], "-m") && i + 1 < argc) {
+			solve_tics = atoi(argv[++i]);
+		} else if (!strcmp(argv[i], "-L") && i + 1 < argc) {
+			solve_landings = atoi(argv[++i]);
+		} else if (!strcmp(argv[i], "-S") && i + 1 < argc) {
+			solve_stall = atoi(argv[++i]);
 		} else if (!strcmp(argv[i], "-t") && i + 1 < argc) {
 			char *colon = strchr(argv[++i], ':');
 

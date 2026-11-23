@@ -56,8 +56,8 @@ The game is SDL Sopwith's. What the port adds:
   `LoopySopwith-autoplay.bin`, a cartridge that plays by itself from
   power-on, for filming on the console: the splash and title, "player vs.
   computer" picked on the menu, and the first level won — all seventeen
-  enemy targets down, in about fourteen minutes, three planes lost on the
-  way — then back to the title and round again. Nothing on the controller
+  enemy targets down, in about four minutes, one plane lost on the way —
+  then back to the title and round again. Nothing on the controller
   port is read, and the cartridge's save memory is neither read nor
   written. See **Testing** for how the run is made.
 
@@ -177,9 +177,13 @@ The autoplay's pilot (`platform/lp_autoplay.c`) flies with the game's own
 computer-pilot routine, the one that flies the enemy planes and the
 player's "fly home": each tic it runs on a copy of the player's plane, and
 what it decides becomes the buttons a player would press. On top of that it
-bombs by working a bomb's fall forward, steers clear of anything that would
-bring the plane down, and flies the runway approach itself. Alone, it still
-loses the level: the enemy planes come back as often as they are shot down.
+sweeps the level as a player does, out to the left and then across and out
+to the right, taking each building as it comes to it, shooting them down
+in dives and bombing by working a bomb's fall forward; it flies on away
+from an enemy on its tail rather than turning to fight it, steers clear of
+anything that would bring the plane down, and flies the runway approach
+itself. Alone, it still loses the level: the enemy planes come back as
+often as they are shot down.
 So the run is found on the host: `sopwithhost solve` plays the pilot with
 checkpoints, and where a plane would be lost goes back a few seconds and
 tries the stretch again with the flaps nudged at random (or, on the runway,
@@ -191,6 +195,11 @@ and fails if a change to the game or the pilot has made it stop winning;
 solve it again then:
 
     make -f Makefile.host solve
+
+The run there now was found inside a four-minute limit: `./sopwithsolve -m
+2400 solve platform/lp_autoplay_run.h` (`-m` caps its length in tics; `-L`
+the landings it may make; `-S` how long it may go without bringing a
+target down).
 
 The cartridge writes the tic of each target destroyed to its debug serial
 port, which LoopyMSE logs under `-v`; `python3 tools/serial_log.py

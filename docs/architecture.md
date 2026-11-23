@@ -205,32 +205,74 @@ firing are read back as buttons; the computer gets its flips for nothing, so
 the pilot presses C for them, never on a tic with flaps (the flip comes
 first and turns them round). Around it:
 
+- *The sweep.* The level is flown as a player flies the first level: out
+  to the left, downing every building on the way, then back across and out
+  to the right. The pilot works the nearest building ahead of it the way
+  it is sweeping, never turning back for one it has just missed: that one
+  is taken on the way back. A building whose dive is blocked by a hill on
+  the near side also waits for the way back, when the plane comes at it
+  from the other side. So the plane keeps flying one way, and turns round
+  only at the end of the line, where there is nothing left ahead.
+- *Bombs or guns.* On the first level two rounds bring a building down,
+  and rounds come by the hundred where bombs come by the five, so a
+  building is bombed while there are bombs to spare and no enemy is near,
+  and shot down otherwise, rather than flown home for more. One bomb is
+  kept back for the oil tank, which is only ever bombed: with the game's
+  big oil-tank explosions its debris reaches about 100 pixels (a
+  building's about 30), and touching it is fatal. Its drop does not wait
+  for the middle enemy to be away, as the others do; that enemy's runway
+  is beside the tank, and it nearly never is.
 - *Bombing* works the bomb's fall forward with `initbomb()`'s start and
   `movebomb()`'s fall, and lets go on the tic it would land on an enemy
-  building. A bomb starts inside the bottom of the plane's own box at the
-  plane's speed, and nothing stops a plane hitting its own bomb: any change
-  of pitch in the next few tics draws the plane in another attitude whose
-  pixels meet the bomb's. So bombs go only in level flight, and the plane
-  holds that, flaps untouched, for ten tics after.
-- *Height.* Runs are flown 70 pixels over the target: a building's debris
-  reaches about 30 pixels up and an oil tank's about 100, and touching it
-  is fatal. The one target with its roof at the top of the sky (on the slope
-  at the left edge of the map) gets a level strafing run instead.
+  building, from a run 70 pixels over it. A bomb starts inside the bottom
+  of the plane's own box at the plane's speed, and nothing stops a plane
+  hitting its own bomb: any change of pitch in the next few tics draws the
+  plane in another attitude whose pixels meet the bomb's. So bombs go only
+  in level flight, and the plane holds that, flaps untouched, for ten tics
+  after; one bomb at a time (a second can meet the first on its way down);
+  and not with an enemy plane near, or coming the other way, since a swerve
+  from its rounds during the hold puts the plane into its own bomb.
+- *Strafing* comes at the building level, 50 pixels over its middle, and
+  noses down when it crosses the line of a 22.5-degree dive to it, from
+  near-level flight only: from the top of a loop the nose comes down with
+  the plane above the line, and the rounds go over. Down the dive it holds
+  whichever of 22.5 and 45 degrees is nearer the line to the building,
+  firing whenever a round would reach it, so the guns stay on it all the
+  way. A building in a hollow, whose shallow line runs into a hill short of
+  it, is dived on at 45 degrees from higher. The plane breaks off 70 pixels
+  short, up and on the way it was going when it broke off (not the way it
+  is going: the climb can pass straight up and loop it back).
+- *The ends of the map* are walls up to the top of the sky. Heading into
+  one, the plane turns back with a half loop, upwards where there is room
+  under the top of the sky and downwards where there is not, and flies the
+  loop to the end; aim() alone would pull up into the top of the sky and
+  stall. The two buildings in the corners have their roofs at the top of
+  the sky, so there is no diving on them or bombing them; but the ground
+  falls away from each at 45 degrees, and a plane climbing at 22.5 up that
+  slope towards one has its guns on it and room under it all the way.
 - *Avoidance* looks six tics ahead on each of the three flap settings, at
   the ground under the wings and the top of the sky, other planes (falling
-  ones too), debris, birds, bombs and buildings, and the round each nearby
-  enemy would fire now. The computer fires only when it judges a round will
-  hit the plane on its present course, so a course that round misses is one
-  it cannot hit.
+  ones too), debris, birds, bombs, buildings and rounds in the air. Earlier
+  versions also dodged the round each nearby enemy would fire now; with
+  an enemy on the plane's tail that meant a swerve every few tics, and the
+  swerves added up to loops that looked like a dogfight.
 - *Enemy planes.* One attacks only a player inside its own territory, and
   the middle one's takes in the player's runway. It comes back as often as
-  it is shot down, so the pilot does not turn to fight: it dodges, and fires
-  whenever a round's path would cross an enemy after it at all. A round
+  it is shot down, so the pilot does not turn to fight: it keeps on with
+  the sweep, which is flying away from whatever is on its tail, and fires
+  whenever a round's path would cross an enemy after it at all (a round
   closes on an oncoming plane by more than a plane's width a tic, so asking
   whether one lands inside it, as the computer does, often says no when a
-  burst would hit. Early versions did fight, and spent two thirds of their
+  burst would hit). Early versions did fight, and spent two thirds of their
   time circling the same enemy: two planes both chasing the point just
   behind the other go round for ever.
+- *Fuel.* A plane burns its speed each tic and covers that much ground: a
+  tank is 9,000 pixels of flying, some two minutes. The pilot goes home only
+  when what is left would barely get it there, or with nothing left to
+  shoot or drop; and when it crosses its runway from the left side, done,
+  on its way out to the right without the fuel the right will take, it
+  lands to top up then, in passing, rather than coming all the way back
+  from the far end later.
 - *Landing.* The game lands a plane only at the start of a tic, inside a
   box round the runway, so one diving through the box between two tics
   crashes first. The pilot flies the approach itself, from the right, level
@@ -251,16 +293,22 @@ earlier would take the product of their tries. A loss is let through only
 when a checkpoint has failed without it, and at most three, as the game
 allows. The first run to win is written out as its nudges,
 `platform/lp_autoplay_run.h`, which the cartridge plays on top of the same
-pilot. The one there now took the solver some 19,000 tries, about four
-minutes on a desktop: 286 nudges over 8,367 tics, fourteen minutes of play, with
-three planes lost and 27 enemy planes shot down on the way. Were the cartridge ever to drift from the host's run, it would still
-be the pilot flying, not blind buttons.
+pilot. The one there now was asked to win inside four minutes (`-m 2400`),
+and took the solver some 12,000 tries: 34 nudges over 2,378 tics, four
+minutes of play, with one plane lost and 11 enemy planes shot down on the
+way. Earlier pilots needed far more: bombing alone and going home for
+bombs, fourteen minutes; with the guns too but picking the nearest
+building, ten, much of it circling with an enemy on its tail. `-L` limits
+the landings a run may make and `-S` how long it may go without bringing
+a target down; neither found a better run than this one, which lands
+three times for fuel. Were the cartridge ever to drift from the host's
+run, it would still be the pilot flying, not blind buttons.
 
 One thing about the pilot follows from this: it is better bold than
 careful. Fighting every enemy plane in sight kept it alive longer and got
-nothing done, so it does not fight at all, goes straight home when it needs
-to, and fires at whatever crosses its guns; keeping it alive through that
-is the solver's job.
+nothing done, so it does not fight at all, keeps on with its sweep, and
+fires at whatever crosses its guns; keeping it alive through that is the
+solver's job.
 
 ## Notes for anyone extending this
 
