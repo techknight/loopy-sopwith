@@ -140,6 +140,10 @@ static void Tally(int cause, const char *mode)
 // it happen (and the ones after that try again without).
 #define SOLVE_LOSSES     3
 #define SOLVE_LOSS_AFTER 8
+// An early takeoff (to be away before an enemy comes strafing the runway) is
+// tried only with this much fuel aboard: one with less soon has to come back,
+// and a run that keeps going home is not how the level is played.
+#define SOLVE_TAKEOFF_FUEL 6000
 // Exit statuses in the search: 0 found, 3 out of budget or broken, and
 // SOLVE_FAIL + n a dead end that n checkpoints back should try again.
 #define SOLVE_FAIL 10
@@ -150,6 +154,7 @@ static int solve_tics = SOLVE_TICS; // -m: the run must win inside this
 static int solve_landings = 1000;   // -L: ... landing no more than this
 static int solve_stall = SOLVE_STALL; // -S: ... nor going this long without
                                       // bringing a target down
+static int solve_losses = SOLVE_LOSSES; // -X: ... nor losing more planes
 static int landings;
 static bool was_home = true;
 static int noise_from, noise_until;
@@ -180,14 +185,15 @@ static uint32_t Rand(void)
 // at random now and then (not while holding level after a drop: a pitch
 // change then meets the bomb), and on the runway, now and then, a takeoff
 // before the pilot would have gone (to be away before an enemy comes
-// strafing).
+// strafing; see SOLVE_TAKEOFF_FUEL).
 static int SolveHook(int tic, int keys)
 {
 	OBJECTS *me = consoleplayer;
 	int was = keys;
 
 	if (tic >= noise_from && tic < noise_until && me->ob_athome &&
-	    me->ob_state == FLYING && Rand() % 8 == 0) {
+	    me->ob_state == FLYING && me->ob_life >= SOLVE_TAKEOFF_FUEL &&
+	    Rand() % 8 == 0) {
 		keys |= K_ACCEL;
 	} else if (tic >= noise_from && tic < noise_until && !me->ob_athome &&
 	           strcmp(lp_autoplay_mode, "hold") != 0 && Rand() % 3 == 0) {
@@ -323,7 +329,7 @@ static void SolveWatch(OBJECTS *me, int left)
 	was_home = me->ob_athome;
 	if (me->ob_state == FALLING || me->ob_state == CRASHED) {
 		if (!losing) {
-			if (!accept_loss || me->ob_crashcnt >= SOLVE_LOSSES) {
+			if (!accept_loss || me->ob_crashcnt >= solve_losses) {
 				_exit(SOLVE_FAIL + 1);
 			}
 			losing = true;
@@ -461,11 +467,12 @@ static void Watch(void)
 			}
 		}
 		printf("    %5d x %4d y %3d gnd %3d ang %2d spd %d acc %d or %d "
-		       "st %d home %d keys %-5s %-11s goal %4d",
+		       "st %d home %d keys %-5s %-11s goal %4d avoid %-6s",
 		       countmove, me->ob_x, me->ob_y, (int) ground[me->ob_x + 8],
 		       me->ob_angle, me->ob_speed, me->ob_accel, me->ob_orient,
 		       me->ob_state, me->ob_athome, k, lp_autoplay_mode,
-		       lp_autoplay_goal_x);
+		       lp_autoplay_goal_x,
+		       lp_autoplay_avoid[0] ? lp_autoplay_avoid : "-");
 		if (en != NULL) {
 			printf(" | enemy x %4d y %3d ang %2d or %d st %d%s", en->ob_x,
 			       en->ob_y, en->ob_angle, en->ob_orient, en->ob_state,
@@ -855,7 +862,7 @@ static void Usage(void)
 {
 	fprintf(stderr, "usage: sopwithhost [-v] [-t tics] verify\n"
 	                "       sopwithhost [-v] [-m tics] [-L landings] "
-	                "[-S stall] solve OUT_H\n"
+	                "[-S stall] [-X losses] solve OUT_H\n"
 	                "       sopwithhost [-v] [-t tics] sweep [runs [seed]]\n");
 	exit(2);
 }
@@ -878,6 +885,8 @@ int main(int argc, char *argv[])
 			solve_landings = atoi(argv[++i]);
 		} else if (!strcmp(argv[i], "-S") && i + 1 < argc) {
 			solve_stall = atoi(argv[++i]);
+		} else if (!strcmp(argv[i], "-X") && i + 1 < argc) {
+			solve_losses = atoi(argv[++i]);
 		} else if (!strcmp(argv[i], "-t") && i + 1 < argc) {
 			char *colon = strchr(argv[++i], ':');
 

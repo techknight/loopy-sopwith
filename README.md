@@ -56,8 +56,8 @@ The game is SDL Sopwith's. What the port adds:
   `LoopySopwith-autoplay.bin`, a cartridge that plays by itself from
   power-on, for filming on the console: the splash and title, "player vs.
   computer" picked on the menu, and the first level won — all seventeen
-  enemy targets down, in about four minutes, one plane lost on the way —
-  then back to the title and round again. Nothing on the controller
+  enemy targets down, in three minutes, with no plane lost and one landing
+  to refuel — then back to the title and round again. Nothing on the controller
   port is read, and the cartridge's save memory is neither read nor
   written. See **Testing** for how the run is made.
 
@@ -196,10 +196,11 @@ solve it again then:
 
     make -f Makefile.host solve
 
-The run there now was found inside a four-minute limit: `./sopwithsolve -m
-2400 solve platform/lp_autoplay_run.h` (`-m` caps its length in tics; `-L`
-the landings it may make; `-S` how long it may go without bringing a
-target down).
+That solves under the limits the run there now was found under, which keep
+it looking like the level played well: inside five minutes (`-m 3000`, in
+tics), landing once at most (`-L 1`), never 500 tics without bringing a
+target down (`-S 500`), and no plane lost (`-X 0`). `SOLVE_LIMITS=...`
+changes them.
 
 The cartridge writes the tic of each target destroyed to its debug serial
 port, which LoopyMSE logs under `-v`; `python3 tools/serial_log.py

@@ -69,9 +69,15 @@ $(SOLVE_OBJDIR)/%.o: %.c
 check: $(HOST)
 	$(HOST) verify
 
-# Progress goes to stderr every few thousand tries.
+# Progress goes to stderr every few thousand tries. The limits are the ones
+# the run there now was found under: inside five minutes, landing once at
+# most, never 500 tics without bringing a target down, and no plane lost
+# (host/host.c: -m, -L, -S, -X). A run that keeps going home, or circles
+# for a minute, or loses planes, wins but does not look like the level
+# played well.
+SOLVE_LIMITS ?= -m 3000 -L 1 -S 500 -X 0
 solve: $(SOLVER)
-	$(SOLVER) solve platform/lp_autoplay_run.h
+	$(SOLVER) $(SOLVE_LIMITS) solve platform/lp_autoplay_run.h
 
 sweep: $(HOST)
 	$(HOST) sweep 50

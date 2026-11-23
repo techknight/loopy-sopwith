@@ -52,9 +52,11 @@ extern int (*lp_autoplay_hook)(int tic, int keys);
 int LP_AutoplayPack(int keys);
 int LP_AutoplayUnpack(int b);
 
-// What the pilot is doing ("bomb", "strafe", "home", ...), and the x of the
-// building it is working on (-1 for none), for the trace.
+// What the pilot is doing ("bomb", "strafe", "home", ...), the x of the
+// building it is working on (-1 for none), and what, if anything, it swerved
+// from this tic ("plane", "ground", ...), for the trace.
 extern const char *lp_autoplay_mode;
 extern int lp_autoplay_goal_x;
+extern const char *lp_autoplay_avoid;
 
 #endif

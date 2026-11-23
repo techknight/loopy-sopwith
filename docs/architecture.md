@@ -240,8 +240,11 @@ first and turns them round). Around it:
   firing whenever a round would reach it, so the guns stay on it all the
   way. A building in a hollow, whose shallow line runs into a hill short of
   it, is dived on at 45 degrees from higher. The plane breaks off 70 pixels
-  short, up and on the way it was going when it broke off (not the way it
-  is going: the climb can pass straight up and loop it back).
+  short from the shallow dive and 35 from the steep one (which starts only
+  80 out: broken off at 70 it fired a round or two), up and on the way it
+  was going when it broke off (not the way it is going: the climb can pass
+  straight up and loop it back). Whatever else it is doing, the guns fire
+  at any enemy building a round would reach, the oil tank apart.
 - *The ends of the map* are walls up to the top of the sky. Heading into
   one, the plane turns back with a half loop, upwards where there is room
   under the top of the sky and downwards where there is not, and flies the
@@ -252,10 +255,13 @@ first and turns them round). Around it:
   slope towards one has its guns on it and room under it all the way.
 - *Avoidance* looks six tics ahead on each of the three flap settings, at
   the ground under the wings and the top of the sky, other planes (falling
-  ones too), debris, birds, bombs, buildings and rounds in the air. Earlier
-  versions also dodged the round each nearby enemy would fire now; with
-  an enemy on the plane's tail that meant a swerve every few tics, and the
-  swerves added up to loops that looked like a dogfight.
+  ones too), debris, birds, bombs, buildings and rounds in the air, and of
+  the settings that clear them takes the one nearest what the pilot wanted,
+  so that a dodge costs the line-up as little as it can. Earlier versions
+  also dodged the round each nearby enemy would fire now, and kept a wide
+  margin round enemy planes; with an enemy on the plane's tail that meant a
+  swerve every few tics, and the swerves added up to loops that looked like
+  a dogfight. Dodging an enemy's fire is easy; the line-up is what matters.
 - *Enemy planes.* One attacks only a player inside its own territory, and
   the middle one's takes in the player's runway. It comes back as often as
   it is shot down, so the pilot does not turn to fight: it keeps on with
@@ -293,16 +299,24 @@ earlier would take the product of their tries. A loss is let through only
 when a checkpoint has failed without it, and at most three, as the game
 allows. The first run to win is written out as its nudges,
 `platform/lp_autoplay_run.h`, which the cartridge plays on top of the same
-pilot. The one there now was asked to win inside four minutes (`-m 2400`),
-and took the solver some 12,000 tries: 34 nudges over 2,378 tics, four
-minutes of play, with one plane lost and 11 enemy planes shot down on the
-way. Earlier pilots needed far more: bombing alone and going home for
-bombs, fourteen minutes; with the guns too but picking the nearest
-building, ten, much of it circling with an enemy on its tail. `-L` limits
-the landings a run may make and `-S` how long it may go without bringing
-a target down; neither found a better run than this one, which lands
-three times for fuel. Were the cartridge ever to drift from the host's
-run, it would still be the pilot flying, not blind buttons.
+pilot.
+
+A run that wins is not enough: the cartridge is for filming, and a run
+that keeps going home, circles for a minute at a time, or loses planes
+does not look like the level played well. So the solver takes limits
+(`SOLVE_LIMITS` in `Makefile.host`): its length (`-m`), how many times it
+may land (`-L`), how long it may go without bringing a target down (`-S`),
+and how many planes it may lose (`-X`); and it tries an early takeoff only
+with most of a tank aboard, since one with less soon has to come back. The
+run there now was found under `-m 3000 -L 1 -S 500 -X 0` in some 8,000
+tries: 86 nudges over 1,739 tics, three minutes of play, no plane lost and
+one landing, when the first tank has run dry, with 12 enemy planes shot
+down on the way. Earlier pilots needed far more: bombing alone and going
+home for bombs, fourteen minutes; with the guns too but picking the
+nearest building, ten, much of it circling with an enemy on its tail;
+sweeping but dodging every enemy's would-be round, four, landing three
+times. Were the cartridge ever to drift from the host's run, it would
+still be the pilot flying, not blind buttons.
 
 One thing about the pilot follows from this: it is better bold than
 careful. Fighting every enemy plane in sight kept it alive longer and got

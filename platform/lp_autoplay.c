@@ -105,6 +105,9 @@ int lp_autoplay_delay = 0;
 // behind it, and left for the way back.
 #define AP_PASSED 24
 
+// The farthest a round goes (18 pixels a tic for 10 tics), give or take.
+#define AP_GUN_REACH 200
+
 // Standing objects a bomb is checked against: those this near across.
 #define AP_BOMB_REACH 200
 #define AP_BOMB_MAX   24
@@ -193,6 +196,7 @@ static int hold_until;   // holding level after a drop until this tic
 // What the pilot is doing, for the host harness's trace.
 const char *lp_autoplay_mode = "";
 int lp_autoplay_goal_x = -1;
+const char *lp_autoplay_avoid = "";
 
 static bool Airborne(const OBJECTS *ob)
 {
@@ -371,6 +375,9 @@ static int Hazards(OBJECTS *me, OBJECTS **out)
 	return n;
 }
 
+// What the narrowest gap Clearance() found was to, for the trace.
+static const char *clear_why = "";
+
 // The narrowest gap, in pixels, between the plane and any hazard over the
 // next AP_LOOK tics if it holds `flaps` throughout, the hazards carried on
 // their present course; very negative if it would fly into the ground.
@@ -391,10 +398,12 @@ static int Clearance(OBJECTS *me, int flaps, OBJECTS **hz, int n)
 		movexy(&p, &x, &y);
 		if (y - HighGround(x, 0) < AP_GROUND_CLEAR &&
 		    !(landing && abs(x - me->ob_original_ob->x) < AP_RUNWAY)) {
+			clear_why = "ground";
 			return -1000 + t;
 		}
 		// A plane that reaches the top of the sky stalls and drops.
 		if (y >= MAX_Y - 4) {
+			clear_why = "sky";
 			return -500 + t;
 		}
 		for (k = 0; k < n; ++k) {
@@ -405,15 +414,27 @@ static int Clearance(OBJECTS *me, int flaps, OBJECTS **hz, int n)
 			int gy = imax((oy - oh) - y, (y - SYM_HGHT) - oy);
 			int gap = imax(gx, gy);
 
-			// Planes and birds turn, so their course says less about
-			// where they will be: more room.
-			if (o->ob_type == PLANE || o->ob_type == BIRD ||
-			    o->ob_type == FLOCK) {
+			// Birds turn, so their course says less about where they
+			// will be: more room. (Not enemy planes: room enough to be
+			// sure of them was a swerve every few tics with one on the
+			// plane's tail, and the swerves undid every line-up.)
+			if (o->ob_type == BIRD || o->ob_type == FLOCK) {
 				gap -= AP_CLEAR_WIDE - AP_CLEAR;
 			}
 
 			if (gap < worst) {
+				static const char *const names[] = {
+				    [PLANE] = "plane", [BOMB] = "bomb",   [SHOT] = "shot",
+				    [TARGET] = "target", [EXPLOSION] = "debris",
+				    [BIRD] = "bird",   [FLOCK] = "flock", [OX] = "ox",
+				};
+
 				worst = gap;
+				clear_why = o->ob_type < (int) (sizeof(names) /
+				                                sizeof(names[0])) &&
+				                    names[o->ob_type] != NULL
+				                ? names[o->ob_type]
+				                : "?";
 			}
 		}
 	}
@@ -426,6 +447,7 @@ static int Avoid(OBJECTS *me, int flaps)
 {
 	OBJECTS *hz[AP_HAZARD_MAX];
 	int n, f, best, bestgap, gap;
+	const char *why;
 
 	if (me->ob_athome || !me->ob_speed) {
 		return flaps;
@@ -438,16 +460,34 @@ static int Avoid(OBJECTS *me, int flaps)
 	if (bestgap >= AP_CLEAR) {
 		return flaps;
 	}
+	why = clear_why;
+	// Of the settings that clear it, the one nearest what the pilot wanted
+	// (so a dodge costs the line-up it is flying as little as it can);
+	// with none clear, the one that comes nearest to it.
 	best = flaps;
 	for (f = -1; f <= 1; ++f) {
+		bool safe, best_safe = bestgap >= AP_CLEAR;
+
 		if (f == flaps) {
 			continue;
 		}
 		gap = Clearance(me, f, hz, n);
-		if (gap > bestgap) {
+		safe = gap >= AP_CLEAR;
+		if (safe && best_safe && best != flaps) {
+			// Two clear: the nearer the wish, then the roomier.
+			if (abs(f - flaps) < abs(best - flaps) ||
+			    (abs(f - flaps) == abs(best - flaps) && gap > bestgap)) {
+				bestgap = gap;
+				best = f;
+			}
+		} else if ((safe && !best_safe) || (!safe && !best_safe &&
+		                                    gap > bestgap)) {
 			bestgap = gap;
 			best = f;
 		}
+	}
+	if (best != flaps) {
+		lp_autoplay_avoid = why;
 	}
 	return best;
 }
@@ -898,9 +938,12 @@ static const struct {
 	int steps;    // below the horizon, in ANGLES
 	int high;     // over the building's middle where the dive starts
 	int num, den; // how far out that is, for each pixel of height
+	int brk;      // how far short of the building it breaks off
 } dives[2] = {
-    {1, AP_STRAFE_HIGH, 12, 5},
-    {2, 80, 1, 1},
+    {1, AP_STRAFE_HIGH, 12, 5, AP_STRAFE_BREAK},
+    // Breaking off as far out as the shallow dive does, this one would be
+    // over almost as soon as it began, a round or two fired.
+    {2, 80, 1, 1, 35},
 };
 
 // Which dive (dives[]) clears the ground all the way in from `side` of a
@@ -911,7 +954,7 @@ static int Dive(int cx, int cy, int side)
 
 	for (k = 0; k < 2; ++k) {
 		start = dives[k].high * dives[k].num / dives[k].den;
-		for (r = AP_STRAFE_BREAK / 2; r <= start; r += 4) {
+		for (r = dives[k].brk / 2; r <= start; r += 4) {
 			x = cx + side * r;
 			if (x < SYM_WDTH || x >= (int) currgame->gm_max_x - SYM_WDTH ||
 			    cy + r * dives[k].den / dives[k].num <
@@ -952,7 +995,19 @@ static int StrafeRun(OBJECTS *me, OBJECTS *t, int tic)
 	int keys, appr, k;
 	OBJECTS *hit;
 
-	if (d < (level ? AP_CLIMB_NEAR : AP_STRAFE_BREAK)) {
+	// Which dive, from which side: the shallow one where its line is clear
+	// of the ground, the steep one where a hill short of the building is in
+	// the way, from the plane's own side if either will do there.
+	appr = side;
+	k = Dive(cx, cy, side);
+	if (k < 0 && (k = Dive(cx, cy, -side)) >= 0) {
+		appr = -side;
+	}
+	if (k < 0) {
+		k = 1;
+	}
+
+	if (d < (level ? AP_CLIMB_NEAR : dives[k].brk)) {
 		if (!breaking) {
 			break_way = way;
 		}
@@ -1021,18 +1076,6 @@ static int StrafeRun(OBJECTS *me, OBJECTS *t, int tic)
 			keys = Steer(me, cx + side * r, cy - r * 5 / 12, t);
 		}
 		return keys;
-	}
-
-	// Which dive, from which side: the shallow one where its line is clear
-	// of the ground, the steep one where a hill short of the building is in
-	// the way, from the plane's own side if either will do there.
-	appr = side;
-	k = Dive(cx, cy, side);
-	if (k < 0 && (k = Dive(cx, cy, -side)) >= 0) {
-		appr = -side;
-	}
-	if (k < 0) {
-		k = 1;
 	}
 
 	// On the line of the dive, heading in, near level: down it. (Not from
@@ -1161,6 +1204,7 @@ static int Homeward(OBJECTS *me)
 // round now would reach (not on a bomb's tic: the bomb goes alone).
 static int Opportunist(OBJECTS *me, int keys)
 {
+	OBJECTS *ob;
 	int i;
 
 	if ((keys & (K_SHOT | K_BOMB)) || me->ob_rounds <= 0 || me->ob_athome) {
@@ -1168,6 +1212,15 @@ static int Opportunist(OBJECTS *me, int keys)
 	}
 	for (i = 0; i < num_planes; ++i) {
 		if (Hostile(planes[i], me) && InLine(me, planes[i])) {
+			return keys | K_SHOT;
+		}
+	}
+	// And any enemy building a round would reach, whatever the plane is
+	// about: lining up on one, breaking off another, turning back from a
+	// wall, dodging. Not an oil tank, whose blast would reach the plane.
+	for (ob = objtop; ob != NULL; ob = ob->ob_next) {
+		if (EnemyTarget(ob, me) && !Explosive(ob) &&
+		    abs(ob->ob_x - me->ob_x) < AP_GUN_REACH && InLine(me, ob)) {
 			return keys | K_SHOT;
 		}
 	}
@@ -1399,6 +1452,7 @@ void LP_AutoplayTic(void)
 	}
 	last_tic = tic;
 
+	lp_autoplay_avoid = "";
 	keys = Course(tic, Pilot(me, tic));
 	if (lp_autoplay_hook != NULL) {
 		keys = lp_autoplay_hook(tic, keys);
