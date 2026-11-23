@@ -36,10 +36,13 @@ OBJ = $(TOOLBIN)$(PREFIX)objcopy
 FIXROM = /usr/bin/env python3 ./tools/fixrom.py
 
 OBJDIR = ./obj
-ROM    = ./LoopySopwith.bin
-ROMSWP = ./LoopySopwith-little-endian.bin
+# An AUTOPLAY=1 build is named for it, so it can never be taken for (or
+# overwrite) the release ROM.
+ROMSUF = $(if $(filter 1,$(AUTOPLAY)),-autoplay,)
+ROM    = ./LoopySopwith$(ROMSUF).bin
+ROMSWP = ./LoopySopwith$(ROMSUF)-little-endian.bin
 # Carries the DWARF info for debugging; kept in obj/, out of players' way.
-ELF    = $(OBJDIR)/LoopySopwith.elf
+ELF    = $(OBJDIR)/LoopySopwith$(ROMSUF).elf
 
 LDSCRIPT = ./tools/loopy.ld
 
@@ -102,6 +105,17 @@ SPLASH ?= 1
 ifeq ($(SPLASH),0)
 CFLAGS += -DLP_NO_SPLASH
 endif
+# The cartridge plays a level by itself from power-on, for filming on the
+# console: the splash and title, "player vs. computer" picked on the menu,
+# the first level flown by platform/lp_autoplay.c until every enemy target
+# is down, then the title and round again. No pad is read, and the
+# cartridge's SRAM is neither read nor written. Writes
+# LoopySopwith-autoplay.bin, never the release ROMs. The host harness checks
+# the run still wins the level: make -f Makefile.host check.
+AUTOPLAY ?= 0
+ifeq ($(AUTOPLAY),1)
+CFLAGS += -DLP_AUTOPLAY
+endif
 
 # make compares timestamps, not flags, so a switch changed on its own would
 # rebuild nothing -- and scripts/build.sh keeps obj/ between runs, so a
@@ -109,7 +123,7 @@ endif
 # of switches is stamped into a sentinel every object depends on; its
 # timestamp moves only when the set changes.
 .DEFAULT_GOAL := all
-FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) TRACE=$(TRACE) PROFILE=$(PROFILE) LP_BLIT_CPU=$(LP_BLIT_CPU) SPLASH=$(SPLASH) SNDDEFS=$(SNDDEFS)
+FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) TRACE=$(TRACE) PROFILE=$(PROFILE) LP_BLIT_CPU=$(LP_BLIT_CPU) SPLASH=$(SPLASH) AUTOPLAY=$(AUTOPLAY) SNDDEFS=$(SNDDEFS)
 .PHONY: force
 force:
 $(OBJDIR)/.flags: force

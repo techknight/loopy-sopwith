@@ -46,6 +46,28 @@ static void WriteByte(uint32_t off, uint8_t v)
 	SRAM_BASE[off] = v;
 }
 
+// The autoplay ROM (lp_autoplay.c) neither reads nor writes the cartridge's
+// SRAM: its runs are filmed, so they start from the built-in settings, not
+// whatever the cartridge last saved, and leave the owner's saves alone.
+#ifdef LP_AUTOPLAY
+
+bool LP_SaveRead(uint32_t offset, void *dst, uint16_t len)
+{
+	(void) offset;
+	(void) dst;
+	(void) len;
+	return false;
+}
+
+void LP_SaveWrite(uint32_t offset, const void *src, uint16_t len)
+{
+	(void) offset;
+	(void) src;
+	(void) len;
+}
+
+#else
+
 bool LP_SaveRead(uint32_t offset, void *dst, uint16_t len)
 {
 	struct block_header hdr;
@@ -85,3 +107,5 @@ void LP_SaveWrite(uint32_t offset, const void *src, uint16_t len)
 		WriteByte(offset + i, ((const uint8_t *) &hdr)[i]);
 	}
 }
+
+#endif // LP_AUTOPLAY

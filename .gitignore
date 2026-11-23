@@ -6,6 +6,10 @@ obj/
 # Release builds, No-Intro named (scripts/build.sh with no arguments)
 /release/
 
+# The host harness and solver (Makefile.host); objects in obj/host, obj/solve
+/sopwithhost
+/sopwithsolve
+
 # Generated from the newest v* tag (tools/version.py)
 /platform/lp_version.h
 

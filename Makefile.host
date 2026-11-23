@@ -1,0 +1,82 @@
+# Sopwith for the Casio Loopy: the host harness
+#
+# The game (src/) and the autoplay pilot (platform/lp_autoplay.c), built
+# natively with the Loopy backends stubbed out (host/host.c) and the clock
+# virtual, under the address and undefined-behaviour sanitisers. It plays
+# what an AUTOPLAY=1 cartridge plays; a run is the same here as on the
+# console, since the game decides everything from its tics and the pilot
+# from the game.
+#
+#   make -f Makefile.host          build ./sopwithhost
+#   make -f Makefile.host check    the autoplay ROM's run must win its level
+#   make -f Makefile.host solve    find the run again (after a change to the
+#                                  game or the pilot has broken it), into
+#                                  platform/lp_autoplay_run.h
+#   make -f Makefile.host sweep    the pilot alone against 50 other runs
+#
+# Needs a native C compiler, GNU make and python3 (the version header).
+
+CC   ?= cc
+HOST  = ./sopwithhost
+OBJDIR = ./obj/host
+
+SRCS = $(wildcard src/*.c) platform/lp_autoplay.c host/host.c
+OBJS = $(patsubst %.c,$(OBJDIR)/%.o,$(SRCS))
+
+# The same game as the cartridge's: its screen size, its autoplay, no splash.
+DEFS  = -DCASIO_LOOPY -DLP_AUTOPLAY -DLP_NO_SPLASH -DLP_HOST
+DEFS += -Ihost -Iplatform -Isrc
+
+# Two findings of the undefined-behaviour sanitiser are upstream's and
+# harmless, and print on every run: swsound.c reads its note table with the
+# rest's letter, 'r', past its end, and never uses what it reads; and
+# swobject.c shifts negative values left, which GCC defines as on every
+# machine this builds for.
+SAN    = -fsanitize=address,undefined -fno-omit-frame-pointer
+CFLAGS = -O1 -g -std=gnu11 $(SAN) -MMD -MP $(DEFS)
+LDFLAGS = $(SAN)
+
+# The solver plays a great many levels, so it is its own binary, built
+# without the sanitisers, which slow it several times over. What it finds is
+# checked by the sanitised one (check).
+SOLVER       = ./sopwithsolve
+SOLVE_OBJDIR = ./obj/solve
+SOLVE_OBJS   = $(patsubst %.c,$(SOLVE_OBJDIR)/%.o,$(SRCS))
+
+.PHONY: all check solve sweep clean
+
+all: $(HOST)
+
+$(HOST): $(OBJS)
+	$(CC) $(LDFLAGS) $(OBJS) -o $@
+
+$(SOLVER): $(SOLVE_OBJS)
+	$(CC) $(SOLVE_OBJS) -o $@
+
+$(OBJS) $(SOLVE_OBJS): platform/lp_version.h
+
+platform/lp_version.h:
+	python3 tools/version.py $@
+
+$(OBJDIR)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(SOLVE_OBJDIR)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -g -std=gnu11 -MMD -MP $(DEFS) -c $< -o $@
+
+check: $(HOST)
+	$(HOST) verify
+
+# Progress goes to stderr every few thousand tries.
+solve: $(SOLVER)
+	$(SOLVER) solve platform/lp_autoplay_run.h
+
+sweep: $(HOST)
+	$(HOST) sweep 50
+
+clean:
+	rm -rf $(OBJDIR) $(SOLVE_OBJDIR) $(HOST) $(SOLVER)
+
+-include $(OBJS:.o=.d) $(SOLVE_OBJS:.o=.d)

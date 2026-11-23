@@ -15,7 +15,9 @@
 //
 // Modified 2026-11 for the Casio Loopy port (loopy-sopwith):
 // the port's Sticker Shock splash (platform/lp_splash.c) is shown once the
-// clock and the video are up, before the game draws anything.
+// clock and the video are up, before the game draws anything; and in the
+// autoplay ROM only (LP_AUTOPLAY), a level, won or lost, goes back to the
+// title with no high score entry.
 //
 //
 //        swinit   -      SW initialization
@@ -1209,11 +1211,21 @@ void swrestart(void)
 			// yields to the backend and is cheaper everywhere.
 			Timer_Sleep(200);
 		}
+#ifdef LP_AUTOPLAY
+		// The autoplay ROM flies the one level, then goes back to the
+		// title for the next run (platform/lp_autoplay.c).
+		playmode = PLAYMODE_UNSET;
+#else
 		++gamenum;
 		savescore = ob->ob_score;
 		have_savescore = true;
+#endif
 	} else {
+#ifndef LP_AUTOPLAY
+		// Not in the autoplay ROM: its runs are filmed, and must neither
+		// stop at the name entry nor take a place in anyone's table.
 		NewHighScore(&ob->ob_score);
+#endif
 
 		// gamenum = 0;
 		// allow variable start level -- Jesse

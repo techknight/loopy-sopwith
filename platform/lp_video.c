@@ -37,6 +37,9 @@
 
 #include "lp_platform.h"
 #include "lp_profile.h"
+#ifdef LP_AUTOPLAY
+#include "lp_autoplay.h"
+#endif
 
 // The bitmap layer's row stride is BM_WIDTH+1; we use a 256-wide layer so the
 // framebuffer maps 1:1 onto VRAM and the blit is a single linear copy.
@@ -239,6 +242,11 @@ static void PollInput(void)
 	uint32_t now, pressed, sr;
 	int i;
 
+#ifdef LP_AUTOPLAY
+	// The pilot owns keysdown[]; it is set once a tic, in Vid_GetKey.
+	return;
+#endif
+
 	sr = IrqBlock();
 	now = pad_held;
 	pressed = pad_game_edges;
@@ -366,7 +374,10 @@ void Vid_Init(void)
 	pad_held = 0;
 	pad_menu_edges = 0;
 	pad_game_edges = 0;
+#ifndef LP_AUTOPLAY
+	// The autoplay ROM never reads the pad (lp_autoplay.c).
 	pad_ready = true;
+#endif
 }
 
 void Vid_Reset(void)
@@ -409,7 +420,9 @@ void LP_InputRescan(void)
 	pad_menu_edges = 0;
 	pad_game_edges = 0;
 	pad_game_ignore = 0;
+#ifndef LP_AUTOPLAY
 	pad_ready = true;
+#endif
 	IrqRestore(sr);
 }
 
@@ -587,7 +600,13 @@ bool Vid_GetCtrlBreak(void)
 
 int Vid_GetKey(void)
 {
+#ifdef LP_AUTOPLAY
+	// Only Vid_GetGameKeys() calls this, once for each tic's command: the
+	// point where the pilot decides that tic's buttons.
+	LP_AutoplayTic();
+#else
 	PollInput();
+#endif
 	return 0;
 }
 
@@ -658,6 +677,10 @@ enum menukey Vid_ControllerMenuKey(void)
 	// up fresh pad state each time round.
 	bios_vsync();
 	Timer_CountFrame();
+#ifdef LP_AUTOPLAY
+	memset(keysdown, 0, sizeof(keysdown[0]) * NUM_KEYS);
+	return LP_AutoplayMenuKey();
+#endif
 	PollInput();
 
 	pressed = pad_menu_edges;
