@@ -16,9 +16,11 @@ below must be preserved.
 | Path | Origin | Licence |
 | --- | --- | --- |
 | `src/` | [fragglet/sdl-sopwith](https://github.com/fragglet/sdl-sopwith), version 2.9.0 | GPLv2+ |
-| `boot/`, `include/`, `tools/`, `platform/serial.c` | [kasamikona/loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template) | zlib |
+| `boot/`, `include/`, `tools/*.ld`, `tools/fixrom.py`, `platform/serial.c` | [kasamikona/loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template) | zlib |
 | `platform/lp_print.c`, `platform/lp_print.h` | Written for this port; follows the hardware-proven BIOS print sequence from [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM) (ThroatyMumbo) | GPLv2+ |
-| `platform/` (everything else) | Written for this port by Derek Quenneville | GPLv2+ |
+| the splash's lettering in `platform/lp_splash_art.h` | [Home Video](https://ggbot.itch.io/home-video-font) and [Public Pixel](https://ggbot.itch.io/public-pixel-font) by GGBotNet | CC0 1.0 |
+| the Sticker Shock mark (`platform/lp_splash_art.h`) and badge (`docs/badge-event.svg`) | the Sticker Shock event (loopystickershock.com), the author's own | the author's own |
+| `platform/` (everything else), `host/`, `scripts/`, the other tools in `tools/` | Written for this port by Derek Quenneville | GPLv2+ |
 
 ## The Loopy port
 
@@ -57,8 +59,8 @@ their headers, as clause 2 of the zlib licence requires:
 - `include/loopy/vdp.h` — the VDP object is declared `volatile`.
 - `platform/serial.c` — `serial_write()` uses a bounded wait for TDRE.
 
-The remaining vendored files (`boot/`, the rest of `include/`, and `tools/`)
-are unmodified.
+The remaining vendored files (`boot/`, the rest of `include/`, and the linker
+scripts and `fixrom.py` in `tools/`) are unmodified.
 
 The template's author asks that his tools not be used to create controversial
 or offensive content. He is explicit that this is *not* a further licensing
