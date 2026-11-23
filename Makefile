@@ -99,6 +99,12 @@ endif
 # platform/lp_sound.c (or run `make clean`) when you change this.
 SNDDEFS ?=
 CFLAGS  += $(SNDDEFS)
+# The Sticker Shock splash at power-on (platform/lp_splash.c). SPLASH=0 leaves
+# it out, for a test ROM that should get to the title at once.
+SPLASH ?= 1
+ifeq ($(SPLASH),0)
+CFLAGS += -DLP_NO_SPLASH
+endif
 
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
 SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)

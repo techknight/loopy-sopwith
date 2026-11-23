@@ -413,6 +413,18 @@ void LP_InputRescan(void)
 	IrqRestore(sr);
 }
 
+// Drop every press latched so far (the splash, lp_splash.c, calls this as it
+// hands over to the title menu). A button still held stays in pad_held, so it
+// does not re-edge until it is released and pressed again.
+void LP_InputForget(void)
+{
+	uint32_t sr = IrqBlock();
+
+	pad_menu_edges = 0;
+	pad_game_edges = 0;
+	IrqRestore(sr);
+}
+
 // The printer's palette: every slot a print-buffer byte can hold, resolved to
 // RGB555 the way the screen resolves it. Sopwith only ever uses slots 0-3;
 // everything else resolves to the background colour, so stray bytes print as

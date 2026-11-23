@@ -39,6 +39,9 @@ void LP_SoundTick(void);
 void LP_InputPause(void);
 void LP_InputRescan(void);
 
+// Forget every press latched so far, without touching the scan (lp_video.c).
+void LP_InputForget(void);
+
 // Fill the printer's 256-entry RGB555 palette so print-buffer bytes resolve
 // to colours exactly as the screen resolves framebuffer bytes.
 void LP_PrintPalette(uint16_t out[256]);

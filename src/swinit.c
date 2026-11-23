@@ -13,6 +13,10 @@
 // replaced by Timer_Sleep(), as the spin deadlocks on platforms whose clock
 // is driven by the frame loop.
 //
+// Modified 2026-11 for the Casio Loopy port (loopy-sopwith):
+// the port's Sticker Shock splash (platform/lp_splash.c) is shown once the
+// clock and the video are up, before the game draws anything.
+//
 //
 //        swinit   -      SW initialization
 //
@@ -41,6 +45,10 @@
 #include "swsplat.h"
 #include "swsymbol.h"
 #include "swtitle.h"
+
+#ifdef CASIO_LOOPY
+#include "lp_splash.h"
+#endif
 
 static const original_ob_t *orig_planes[MAX_PLANES];
 static int num_orig_planes;
@@ -1304,6 +1312,11 @@ void swinit(int argc, char *argv[])
 	Timer_Init();
 	Vid_Init();
 	Vid_SetVideoPalette(conf_video_palette);
+#if defined(CASIO_LOOPY) && !defined(LP_NO_SPLASH)
+	// The Sticker Shock splash, the port's own, before anything of the
+	// game's. SPLASH=0 builds without it.
+	LP_Splash();
+#endif
 	InitHighScores();
 
 	// Don't init speaker if started with -q (quiet)
