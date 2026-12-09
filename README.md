@@ -85,7 +85,7 @@ produces
 and files the same ROM under `release/`, named by the
 [No-Intro](https://wiki.no-intro.org/index.php?title=Naming_Convention)
 convention with the version from the newest `v*` tag:
-`Sopwith (Canada) (v1.4) (Aftermarket) (Unl).bin`, with the little-endian
+`Sopwith (Canada) (v1.5) (Aftermarket) (Unl).bin`, with the little-endian
 copy of the same name in `release/LittleEndian-for-MAME/`. A build given any
 argument is a test build and leaves `release/` alone. The version comes from
 git, or, in a copy downloaded as a zip from GitHub, from
